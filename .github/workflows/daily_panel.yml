@@ -1,0 +1,79 @@
+name: Daily ETF Trend Panel & Bark Push
+
+on:
+  schedule:
+    # 北京时间每周一至周五 08:55 (UTC 00:55)：美盘原油收盘后刷新 501018 盘前 103% 限价
+    - cron: '55 0 * * 1-5'
+    # 北京时间每周一至周五 21:05 (UTC 13:05)：盘后全量六极趋势巡检 + IOPV核验 + Bark推送
+    - cron: '5 13 * * 1-5'
+    # 北京时间每周一至周五 21:35 (UTC 13:35)：幂等兜底重跑（已跑过则 0 秒静默退出）
+    - cron: '35 13 * * 1-5'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: '运行模式'
+        required: false
+        default: 'evening'
+        type: choice
+        options:
+          - evening
+          - premarket
+          - force_evening
+          - force_premarket
+
+permissions:
+  contents: write
+
+concurrency:
+  group: etf-trend-panel-writer
+  cancel-in-progress: false
+
+jobs:
+  update-panel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Decide run mode and execute panel script
+        env:
+          BARK_URL: ${{ secrets.BARK_URL }}
+          DASHBOARD_URL: ${{ vars.DASHBOARD_URL || 'https://binbin1555.github.io/etf-trend-panel/' }}
+          EVENT_NAME: ${{ github.event_name }}
+          SCHEDULE_CRON: ${{ github.event.schedule }}
+          INPUT_MODE: ${{ github.event.inputs.mode }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            case "$INPUT_MODE" in
+              premarket)       python3 scripts/run_panel.py --mode premarket ;;
+              force_premarket) python3 scripts/run_panel.py --mode premarket --force ;;
+              force_evening)   python3 scripts/run_panel.py --mode evening --force ;;
+              *)               python3 scripts/run_panel.py --mode evening ;;
+            esac
+          elif [ "$SCHEDULE_CRON" = "55 0 * * 1-5" ]; then
+            python3 scripts/run_panel.py --mode premarket
+          else
+            python3 scripts/run_panel.py --mode evening
+          fi
+
+      - name: Commit updated JSON data
+        run: |
+          git config user.name "etf-trend-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add data/
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: 自动更新六极趋势与原油盘前限价数据"
+            for i in 1 2 3; do
+              if git push; then
+                break
+              fi
+              if [ "$i" = "3" ]; then
+                echo "FATAL: git push failed after 3 attempts" >&2
+                exit 1
+              fi
+              git pull --rebase origin main || exit 1
+            done
+          fi

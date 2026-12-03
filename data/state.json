@@ -1,0 +1,34 @@
+{
+  "last_evening_trade_date": "2026-12-03",
+  "last_evening_run_bjt": "2026-12-03 23:16:36",
+  "last_evening_bark": "skipped",
+  "pole_states": {
+    "159915": {
+      "is_rs": false,
+      "status": "flat"
+    },
+    "159920": {
+      "is_rs": false,
+      "status": "flat"
+    },
+    "513520": {
+      "is_rs": false,
+      "status": "flat"
+    },
+    "518880": {
+      "is_rs": false,
+      "status": "flat"
+    },
+    "159985": {
+      "is_rs": false,
+      "status": "flat"
+    },
+    "501018": {
+      "is_rs": false,
+      "status": "flat"
+    }
+  },
+  "last_premarket_date": "2026-12-03",
+  "last_premarket_run_bjt": "2026-12-03 23:16:34",
+  "last_premarket_bark": "silent_not_right_side"
+}

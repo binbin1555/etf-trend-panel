@@ -1,0 +1,823 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#E9EDF1">
+<title>第一层 · 六极右侧趋势看板（方案 B）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;700&display=swap" media="print" onload="this.media='all'">
+<style>
+:root{
+  --bg:#E9EDF1; --pan:#FFFFFF; --ln:#DCE3EA; --tx:#1B2431; --dm:#5E6B7B;
+  --ac:#2C55C8; --up:#D63C48; --dn:#0E9B60; --warn:#B4690E; --chip:#F1F5F9;
+  --up-bg:rgba(214,60,72,.10); --dn-bg:rgba(14,155,96,.10); --warn-bg:rgba(180,105,14,.12); --ac-bg:rgba(44,85,200,.10);
+  --mono:'IBM Plex Mono',ui-monospace,Consolas,monospace;
+  --sans:'Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#11151B; --pan:#1A1F27; --ln:#2A323D; --tx:#E3E8EE; --dm:#8D99A8;
+  --ac:#6E9BF0; --up:#F0555F; --dn:#2BB77C; --warn:#D89A3A; --chip:#222933;
+  --up-bg:rgba(240,85,95,.16); --dn-bg:rgba(43,183,124,.15); --warn-bg:rgba(216,154,58,.16); --ac-bg:rgba(110,155,240,.16);
+}}
+:root[data-theme="dark"]{
+  --bg:#11151B; --pan:#1A1F27; --ln:#2A323D; --tx:#E3E8EE; --dm:#8D99A8;
+  --ac:#6E9BF0; --up:#F0555F; --dn:#2BB77C; --warn:#D89A3A; --chip:#222933;
+  --up-bg:rgba(240,85,95,.16); --dn-bg:rgba(43,183,124,.15); --warn-bg:rgba(216,154,58,.16); --ac-bg:rgba(110,155,240,.16);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:var(--sans);line-height:1.58;
+  font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+.wrap{max-width:980px;margin:0 auto;padding:14px 14px 64px;display:flex;flex-direction:column;gap:14px}
+.card{background:var(--pan);border-radius:12px;padding:18px 20px;border:1px solid transparent}
+:root[data-theme="dark"] .card{border-color:rgba(255,255,255,.04)}
+.k{font-size:10.5px;letter-spacing:.11em;text-transform:uppercase;color:var(--dm);font-weight:600;margin:0 0 8px}
+.mono{font-family:var(--mono)}
+.up{color:var(--up)} .dn{color:var(--dn)} .warn{color:var(--warn)} .ac{color:var(--ac)} .dm{color:var(--dm)}
+
+/* Top bar */
+.top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:2px 4px}
+.top h1{font-size:15.5px;margin:0;font-weight:700;flex:1 1 auto;display:flex;align-items:center;gap:8px}
+.pill{font-size:11.5px;padding:4px 10px;border-radius:999px;background:var(--chip);color:var(--dm);
+  border:none;font-family:inherit;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.pill.ok{color:var(--dn)} .pill.bad{color:var(--up)} .pill.warn{color:var(--warn)} .pill.ac{color:var(--ac)}
+.dot{width:7px;height:7px;border-radius:50%;background:currentColor;display:inline-block}
+
+/* Action banners */
+#banners{display:flex;flex-direction:column;gap:10px}
+#banners:empty{display:none}
+.bn{display:flex;background:var(--up);color:#fff;border-radius:12px;padding:18px 20px;gap:14px;align-items:center;flex-wrap:wrap;
+  box-shadow:0 6px 20px rgba(214,60,72,.28)}
+.bn.sell{background:var(--dn);box-shadow:0 6px 20px rgba(14,155,96,.28)}
+.bn.warn{background:#9A5708;box-shadow:0 6px 20px rgba(154,87,8,.28)}
+.bn.info{background:#2C55C8;box-shadow:0 6px 20px rgba(44,85,200,.28)}
+.bn .bm{flex:1 1 260px}
+.bn .bk{font-size:11px;letter-spacing:.14em;opacity:.9;margin:0 0 4px}
+.bn .bt{font-size:clamp(20px,4.8vw,28px);font-weight:700;margin:0;line-height:1.2}
+.bn .bs{font-size:12.5px;margin:6px 0 0;opacity:.92}
+
+/* Hero card */
+#heroCard{border-left:6px solid var(--ac);padding:22px 22px}
+#heroCard.urgent-buy{border-left-color:var(--up)}
+#heroCard.urgent-sell{border-left-color:var(--dn)}
+#heroTitle{font-size:clamp(20px,5vw,30px);font-weight:700;margin:0;line-height:1.28;letter-spacing:-.015em}
+#heroSub{font-size:13.5px;color:var(--dm);margin:10px 0 0}
+.slots-row{display:flex;align-items:center;gap:12px;margin-top:16px;flex-wrap:wrap}
+.pips{display:flex;gap:6px;flex:1 1 240px;max-width:360px}
+.pip{flex:1;height:28px;border-radius:6px;background:var(--chip);display:flex;align-items:center;justify-content:center;
+  font-size:11px;font-family:var(--mono);color:var(--dm);font-weight:600}
+.pip.on{background:var(--up);color:#fff}
+.pip.hold{background:var(--ac);color:#fff}
+.stat-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px;margin-top:16px;padding-top:14px;border-top:1px solid var(--ln)}
+.stat-box .sl{font-size:11px;color:var(--dm)}
+.stat-box .sv{font-family:var(--mono);font-size:17px;font-weight:600;margin-top:2px}
+
+/* 6-Pole Grid */
+.poles-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px}
+.pole{background:var(--pan);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px;
+  border:1px solid var(--ln);position:relative;transition:border-color .15s}
+.pole.st-buy_new,.pole.st-hold_right_side{border-color:var(--up)}
+.pole.st-sell_exit{border-color:var(--dn)}
+.pole.st-blocked_premium{border-color:var(--warn)}
+.p-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.p-title{display:flex;flex-direction:column;gap:2px}
+.p-name{font-size:15.5px;font-weight:700;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.p-code{font-family:var(--mono);font-size:12px;color:var(--dm);font-weight:500}
+.p-role{font-size:11.5px;color:var(--dm)}
+.badge{font-size:11px;font-weight:600;padding:3px 8px;border-radius:6px;white-space:nowrap}
+.badge.buy{background:var(--up-bg);color:var(--up)}
+.badge.sell{background:var(--dn-bg);color:var(--dn)}
+.badge.warn{background:var(--warn-bg);color:var(--warn)}
+.badge.flat{background:var(--chip);color:var(--dm)}
+.badge.t0{background:var(--ac-bg);color:var(--ac);font-size:10px;padding:2px 6px}
+
+.p-pxrow{display:flex;align-items:baseline;justify-content:space-between;gap:6px;flex-wrap:nowrap}
+.p-pxrow>div:first-child{white-space:nowrap;flex:none}
+.p-px{font-family:var(--mono);font-size:24px;font-weight:600;letter-spacing:-.02em}
+.p-chg{font-family:var(--mono);font-size:12.5px;font-weight:600;margin-left:5px}
+.p-tags{display:flex;gap:4px;align-items:center;flex-wrap:nowrap;min-width:0}
+.temp-chip{font-size:11px;padding:2px 6px;border-radius:5px;background:var(--chip);font-weight:600;white-space:nowrap}
+.temp-热,.temp-沸{background:var(--up-bg);color:var(--up)}
+.temp-温{background:rgba(214,60,72,.08);color:var(--up)}
+.temp-凉,.temp-寒,.temp-冻{background:var(--dn-bg);color:var(--dn)}
+
+.spark-wrap{position:relative;height:78px;width:100%;background:var(--chip);border-radius:8px;overflow:hidden;padding:18px 6px 4px}
+.spark-wrap svg{width:100%;height:100%;display:block}
+.spark-meta{position:absolute;top:3px;left:8px;font-size:10px;font-family:var(--mono);color:var(--dm);pointer-events:none;white-space:nowrap}
+
+.kv-list{display:flex;flex-direction:column;gap:5px;font-size:12px;padding-top:4px;border-top:1px dashed var(--ln)}
+.kv{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.kv span:first-child{color:var(--dm)}
+.kv b{font-family:var(--mono);font-weight:600;text-align:right;white-space:nowrap}
+
+.p-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:6px;border-top:1px solid var(--ln);font-size:12px}
+.hold-toggle{display:inline-flex;align-items:center;gap:5px;cursor:pointer;color:var(--tx);font-weight:500;user-select:none;white-space:nowrap;flex:none}
+.hold-toggle input{width:15px;height:15px;accent-color:var(--ac);cursor:pointer}
+
+/* Oil Fair Value Card */
+.oil-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:12px 0}
+.oil-box{background:var(--chip);border-radius:9px;padding:12px 14px}
+.oil-box .ol{font-size:11px;color:var(--dm)}
+.oil-box .ov{font-family:var(--mono);font-size:21px;font-weight:600;margin-top:2px}
+.oil-box .os{font-size:11.5px;color:var(--dm);margin-top:3px;font-family:var(--mono)}
+.oil-box.hi{background:var(--ac-bg);border:1px solid var(--ac)}
+.oil-formula{font-size:12.5px;color:var(--dm);background:var(--chip);padding:10px 12px;border-radius:8px;line-height:1.6}
+.oil-formula b{color:var(--tx);font-family:var(--mono)}
+
+/* Interactive Inputs & Calculator */
+.form-row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:10px}
+.field{display:flex;flex-direction:column;gap:4px;flex:1 1 150px}
+.field label{font-size:11.5px;color:var(--dm);font-weight:500}
+.field input{font-family:var(--mono);font-size:14px;padding:8px 10px;border-radius:8px;border:1px solid var(--ln);
+  background:var(--bg);color:var(--tx);width:100%}
+.field input:focus{outline:2px solid var(--ac);border-color:var(--ac)}
+.btn{font-family:inherit;font-size:12.5px;font-weight:600;padding:8px 14px;border-radius:8px;border:1px solid var(--ln);
+  background:var(--chip);color:var(--tx);cursor:pointer}
+.btn.primary{background:var(--ac);border-color:var(--ac);color:#fff}
+
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{padding:8px 8px;text-align:left;border-bottom:1px solid var(--ln)}
+th{font-size:11px;color:var(--dm);font-weight:600;white-space:nowrap}
+td.num,th.num{text-align:right;font-family:var(--mono)}
+.tbl-wrap{overflow-x:auto;margin-top:10px}
+
+details.fold{background:var(--pan);border-radius:12px;padding:14px 18px;border:1px solid transparent}
+:root[data-theme="dark"] details.fold{border-color:rgba(255,255,255,.04)}
+details.fold summary{cursor:pointer;font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:space-between;list-style:none;gap:8px}
+details.fold summary::-webkit-details-marker{display:none}
+details.fold[open] summary{margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--ln)}
+
+.chk-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px}
+.chk-item{display:flex;align-items:flex-start;gap:8px;padding:8px 10px;background:var(--chip);border-radius:8px;font-size:12px}
+.chk-dot{width:8px;height:8px;border-radius:50%;margin-top:5px;flex:none}
+.chk-dot.ok{background:var(--dn)} .chk-dot.bad{background:var(--up)}
+
+.foot-note{text-align:center;font-size:11.5px;color:var(--dm);margin-top:8px}
+@media (max-width:600px){
+  .card{padding:15px 15px}
+  .poles-grid{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>第一层 · 六极右侧趋势看板 <span class="pill ac">方案 B</span></h1>
+    <span id="datePill" class="pill mono">加载中...</span>
+    <span id="healthPill" class="pill"><i class="dot"></i><span>体检中</span></span>
+    <a class="pill" href="https://binbin1555.github.io/hongli-ma30/" target="_blank" rel="noopener">红利 MA30 ↗</a>
+    <button id="themeBtn" class="pill" type="button" title="切换深浅色">主题</button>
+  </header>
+
+  <section id="banners"></section>
+
+  <!-- Hero Action Summary -->
+  <section id="heroCard" class="card">
+    <div class="k">NEXT MORNING ACTION · 09:31–10:00</div>
+    <h2 id="heroTitle">正在读取最新盘后信号...</h2>
+    <p id="heroSub"></p>
+    <div class="slots-row">
+      <div class="pips" id="slotPips"></div>
+      <span id="slotLabel" class="dm" style="font-size:12.5px"></span>
+    </div>
+    <div class="stat-strip" id="statStrip"></div>
+  </section>
+
+  <!-- 6 Core Poles -->
+  <section>
+    <div class="k" style="padding:0 4px">CORE 6 POLES · 六大宏观极信号与方案 B 溢价核验（勾选“我已持有”仅存本机浏览器）</div>
+    <div class="poles-grid" id="polesGrid"></div>
+  </section>
+
+  <!-- 501018 Oil Fair Value & 103% Limit Card -->
+  <section class="card" id="oilCard">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+      <div>
+        <div class="k">501018 CRUDE OIL FAIR VALUE · 南方原油 LOF 盘前 103% 限价自动测算</div>
+        <div style="font-size:13px;color:var(--dm)">严禁直接看券商右上角滞后 2 天的旧净值；每日 08:55 美盘收盘后自动刷新公允限价</div>
+      </div>
+      <span id="oilStatusBadge" class="badge flat">--</span>
+    </div>
+    <div class="oil-grid" id="oilGrid"></div>
+    <div class="oil-formula" id="oilFormula"></div>
+    <details style="margin-top:12px">
+      <summary style="cursor:pointer;font-size:12.5px;color:var(--ac);font-weight:600">09:25 盘前手动微调测算（若美盘盘后或早盘价格有变动）</summary>
+      <div class="form-row">
+        <div class="field">
+          <label>最新官方净值</label>
+          <input id="simOilNav" type="number" step="0.0001">
+        </div>
+        <div class="field">
+          <label>净值日以来原油累计涨跌 (%)</label>
+          <input id="simOilCrudePct" type="number" step="0.1">
+        </div>
+        <div class="field">
+          <label>同期 USD/CNY 涨跌 (%)</label>
+          <input id="simOilFxPct" type="number" step="0.05">
+        </div>
+        <div class="field">
+          <label>当前盘口价 (元)</label>
+          <input id="simOilMkt" type="number" step="0.001">
+        </div>
+      </div>
+      <div id="simOilOut" class="oil-formula" style="margin-top:10px"></div>
+    </details>
+  </section>
+
+  <!-- Local Order & Cash-Pool Calculator -->
+  <section class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+      <div>
+        <div class="k">ORDER &amp; CASH-POOL CALCULATOR · 早盘下单手数与 511580 筹款计算器</div>
+        <div style="font-size:12.5px;color:var(--dm)">所有数字仅保存在您的浏览器本地 <code>localStorage</code>，绝不上传至任何服务器或仓库</div>
+      </div>
+      <span class="pill mono" id="hlBudgetHint">红利30%额度：--</span>
+    </div>
+    <div class="form-row">
+      <div class="field">
+        <label>全账户总资产（万元）</label>
+        <input id="inpEquityWan" type="number" step="1" min="10" value="180">
+      </div>
+      <div class="field">
+        <label>账上可用现金（元）</label>
+        <input id="inpAvailCash" type="number" step="1000" min="0" value="0">
+      </div>
+      <div class="field">
+        <label>511580 现金池参考价（元/份）</label>
+        <input id="inpPoolPx" type="number" step="0.001">
+      </div>
+    </div>
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>标的</th>
+            <th>当前状态</th>
+            <th class="num">预算额</th>
+            <th class="num">参考限价</th>
+            <th class="num">建议买入手数(股)</th>
+            <th class="num">需先卖 511580</th>
+          </tr>
+        </thead>
+        <tbody id="calcBody"></tbody>
+      </table>
+    </div>
+    <p class="dm" style="font-size:12px;margin:10px 0 0">
+      铁律：先卖破位趋势仓 → 核对溢价 → 卖所需整手 <b>511580</b> 确认回款到账 → 下限价买单（原油拆 2~3 笔）。钱不够就买可用资金能负担的整手数，<b>绝不强平第二层 515180 红利仓</b>；尾盘 <b>14:56</b> 前把剩余现金(&gt;1.2万)整手买回 511580。
+    </p>
+  </section>
+
+  <!-- Dormant Nasdaq Sentinel -->
+  <details class="fold" id="ndxFold">
+    <summary>
+      <span>休眠纳指 100 观察哨（12 只场内 ETF 折溢价监控）</span>
+      <span id="ndxBadge" class="badge flat">加载中</span>
+    </summary>
+    <p id="ndxSummary" class="dm" style="font-size:12.5px;margin:0 0 8px"></p>
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>代码</th>
+            <th>名称</th>
+            <th class="num">现价</th>
+            <th class="num">实时净值(IOPV)</th>
+            <th class="num">折溢价率</th>
+            <th class="num">日成交(亿)</th>
+            <th>≤ +3.0%</th>
+          </tr>
+        </thead>
+        <tbody id="ndxBody"></tbody>
+      </table>
+    </div>
+  </details>
+
+  <!-- Signal History -->
+  <details class="fold">
+    <summary>
+      <span>近期右侧信号切换日志</span>
+      <span id="histCount" class="pill mono">0 条</span>
+    </summary>
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr><th>日期</th><th>标的</th><th>事件</th><th class="num">收盘价</th><th class="num">折溢价</th><th class="num">最高限价</th><th>说明</th></tr>
+        </thead>
+        <tbody id="histBody"></tbody>
+      </table>
+    </div>
+  </details>
+
+  <!-- Daily SOP & Health Checks -->
+  <details class="fold">
+    <summary>
+      <span>每日 SOP 红线速查与数据健康体检</span>
+      <span id="chkSummaryPill" class="pill mono">--</span>
+    </summary>
+    <div class="chk-grid" id="chkGrid"></div>
+    <div style="margin-top:12px;font-size:12.5px;color:var(--dm);line-height:1.7">
+      <b>交易日操作时间线：</b><br>
+      • <b>前一晚 21:05 后</b>：看一眼 Bark 推送；无信号变动则次日无需打开券商 App。<br>
+      • <b>次日 08:55</b>：若 501018 原油处于右侧，自动推送隔夜美盘收盘后的最新 <b>103% 限价</b>。<br>
+      • <b>09:31–10:00</b>：执行第一层右侧趋势买卖（禁夜市挂买单；ETF 溢价 ≤ +5.0%，原油 ≤ +3.0% 拆 2~3 笔挂单）。<br>
+      • <b>14:51–14:55</b>：仅在红利调档日执行 515180 调档（务必避开 14:57–15:00 上交所集合竞价黑洞）。<br>
+      • <b>14:56</b>：将超过 1.2 万元的可用零钱整手买回 <b>511580</b> 过夜生息。
+    </div>
+  </details>
+
+  <div class="foot-note" id="footNote"></div>
+</div>
+
+<script>
+(function(){
+  const LS_HOLD = 'etf_trend_panel_holdings_v1';
+  const LS_CFG  = 'etf_trend_panel_cfg_v1';
+  const LS_THEME = 'etf_trend_panel_theme_v1';
+
+  let DATA = null;
+  let HISTORY = [];
+
+  const $ = id => document.getElementById(id);
+  const fmt = (v, d=2) => (v===null || v===undefined || Number.isNaN(Number(v))) ? '--' : Number(v).toFixed(d);
+  const fmtSigned = (v, d=2, suf='%') => (v===null || v===undefined || Number.isNaN(Number(v))) ? '--' : ((Number(v)>=0?'+':'') + Number(v).toFixed(d) + suf);
+
+  // Theme
+  function applyTheme(t){
+    if(t==='dark' || t==='light') document.documentElement.setAttribute('data-theme', t);
+    else document.documentElement.removeAttribute('data-theme');
+    const isDark = t==='dark' || (!t && window.matchMedia('(prefers-color-scheme:dark)').matches);
+    $('themeBtn').textContent = isDark ? '☀ 浅色' : '☾ 深色';
+  }
+  applyTheme(localStorage.getItem(LS_THEME) || '');
+  $('themeBtn').addEventListener('click', ()=>{
+    const cur = document.documentElement.getAttribute('data-theme');
+    const isDark = cur==='dark' || (!cur && window.matchMedia('(prefers-color-scheme:dark)').matches);
+    const nxt = isDark ? 'light' : 'dark';
+    localStorage.setItem(LS_THEME, nxt);
+    applyTheme(nxt);
+  });
+
+  function getHoldings(){
+    try { return JSON.parse(localStorage.getItem(LS_HOLD) || '{}'); } catch { return {}; }
+  }
+  function setHolding(code, val){
+    const h = getHoldings();
+    h[code] = !!val;
+    localStorage.setItem(LS_HOLD, JSON.stringify(h));
+    renderAll();
+  }
+  function getCfg(){
+    try { return JSON.parse(localStorage.getItem(LS_CFG) || '{}'); } catch { return {}; }
+  }
+  function saveCfg(){
+    localStorage.setItem(LS_CFG, JSON.stringify({
+      equityWan: Number($('inpEquityWan').value) || 180,
+      availCash: Number($('inpAvailCash').value) || 0,
+    }));
+  }
+
+  function buildSparkSVG(pole){
+    const pts = pole.sparkline || [];
+    if(pts.length < 2) return '';
+    const W = 280, H = 58, pad = 4;
+    const vals = pts.map(p => p.c);
+    const refVal = pole.is_right_side ? pole.exit_price : pole.breakout_price;
+    if(refVal) vals.push(refVal);
+    let mn = Math.min(...vals), mx = Math.max(...vals);
+    if(mx - mn < 1e-6){ mx += 0.01; mn -= 0.01; }
+    const xAt = i => pad + (i / (pts.length - 1)) * (W - pad * 2);
+    const yAt = v => H - pad - ((v - mn) / (mx - mn)) * (H - pad * 2);
+
+    // Shaded right-side spans
+    let rects = '';
+    let start = null;
+    for(let i=0;i<pts.length;i++){
+      if(pts[i].rs && start===null) start = i;
+      if((!pts[i].rs || i===pts.length-1) && start!==null){
+        const end = pts[i].rs ? i : i-1;
+        const x1 = xAt(start), x2 = Math.max(xAt(end), x1 + 2);
+        rects += `<rect x="${x1.toFixed(1)}" y="0" width="${(x2-x1).toFixed(1)}" height="${H}" fill="var(--up-bg)"/>`;
+        start = null;
+      }
+    }
+
+    // Reference line (exit or breakout)
+    let refLine = '';
+    if(refVal){
+      const ry = yAt(refVal);
+      const col = pole.is_right_side ? 'var(--dn)' : 'var(--ac)';
+      refLine = `<line x1="${pad}" y1="${ry.toFixed(1)}" x2="${W-pad}" y2="${ry.toFixed(1)}" stroke="${col}" stroke-width="1" stroke-dasharray="3,3" opacity="0.8"/>`;
+    }
+
+    const d = pts.map((p,i)=> `${i?'L':'M'}${xAt(i).toFixed(1)},${yAt(p.c).toFixed(1)}`).join(' ');
+    const strokeCol = pole.is_right_side ? 'var(--up)' : 'var(--tx)';
+    const lx = xAt(pts.length-1), ly = yAt(pts[pts.length-1].c);
+
+    return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+      ${rects}${refLine}
+      <path d="${d}" fill="none" stroke="${strokeCol}" stroke-width="1.7" stroke-linejoin="round"/>
+      <circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="2.8" fill="${strokeCol}"/>
+    </svg>`;
+  }
+
+  function renderBanners(){
+    const holds = getHoldings();
+    const poles = DATA.poles || [];
+    const html = [];
+
+    const sells = poles.filter(p => p.scheme_b.event === 'exit_right_side');
+    if(sells.length){
+      html.push(`<div class="bn sell"><div class="bm">
+        <div class="bk">EXIT RIGHT SIDE · 破右侧离场</div>
+        <div class="bt">明早清仓：${sells.map(p=>`${p.name} (${p.code})`).join('、')}</div>
+        <div class="bs">已触发 3.95v 迟滞退出信号，09:31–10:00 无条件全额卖出（不受溢价限制），回款归集至 511580。</div>
+      </div></div>`);
+    }
+
+    // User marked holding a pole that is currently NOT right-side (and wasn't already caught by sells)
+    const misHolds = poles.filter(p => holds[p.code] && !p.is_right_side && p.scheme_b.event !== 'exit_right_side');
+    if(misHolds.length){
+      html.push(`<div class="bn sell"><div class="bm">
+        <div class="bk">HOLDING CHECK · 本地持仓纠偏提醒</div>
+        <div class="bt">您勾选持有但当前非右侧：${misHolds.map(p=>`${p.name} (${p.code})`).join('、')}</div>
+        <div class="bs">请核对是否已卖出清仓（若已卖请取消该卡片左下角“我已持有”勾选；若未卖请次日早盘执行离场纪律）。</div>
+      </div></div>`);
+    }
+
+    const buys = poles.filter(p => p.scheme_b.status === 'buy_new');
+    if(buys.length){
+      html.push(`<div class="bn"><div class="bm">
+        <div class="bk">NEW RIGHT SIDE · 新入右侧可开仓</div>
+        <div class="bt">明早可买：${buys.map(p=>`${p.name} (${p.code}${p.scheme_b.max_buy_limit?` ≤${fmt(p.scheme_b.max_buy_limit,3)}`:''})`).join('、')}</div>
+        <div class="bs">09:31–10:00 先卖 511580 筹款确认到账，再按方案 B 溢价红线内下限价买单（绝不动第二层红利 515180）。</div>
+      </div></div>`);
+    }
+
+    const blocked = poles.filter(p => p.is_right_side && p.scheme_b.status === 'blocked_premium');
+    if(blocked.length){
+      html.push(`<div class="bn warn"><div class="bm">
+        <div class="bk">SCHEME B PREMIUM GUARD · 方案 B 溢价拦截</div>
+        <div class="bt">右侧但溢价超标（禁开新仓）：${blocked.map(p=>`${p.name} ${fmtSigned(p.scheme_b.effective_premium_pct)}`).join('、')}</div>
+        <div class="bs">已持有该标的继续持有；尚未持仓者严禁追高，等待折溢价回落至红线内再介入。</div>
+      </div></div>`);
+    }
+
+    if(DATA.nasdaq_sentinel && DATA.nasdaq_sentinel.awakened){
+      const ch = DATA.nasdaq_sentinel.cheapest;
+      html.push(`<div class="bn info"><div class="bm">
+        <div class="bk">NASDAQ SENTINEL AWAKENED · 纳指观察哨唤醒</div>
+        <div class="bt">QQQ 处于右侧且 ${ch.name} (${ch.code}) 溢价仅 ${fmtSigned(ch.premium_pct)} ≤ +3.0%</div>
+        <div class="bs">若当前 5 槽位未满，允许唤醒该纳指 ETF 占用 1 个 20% 趋势槽位。</div>
+      </div></div>`);
+    }
+
+    $('banners').innerHTML = html.join('');
+  }
+
+  function renderHero(){
+    const s = DATA.summary;
+    const poles = DATA.poles || [];
+    const holds = getHoldings();
+    const myHoldCount = poles.filter(p => holds[p.code]).length;
+    const rsPoles = poles.filter(p => p.is_right_side).sort((a,b)=>(a.slot_rank||9)-(b.slot_rank||9));
+
+    const hero = $('heroCard');
+    hero.classList.remove('urgent-buy', 'urgent-sell');
+    if(s.sell_exit_count > 0){
+      hero.classList.add('urgent-sell');
+      $('heroTitle').textContent = `明早有 ${s.sell_exit_count} 只破右侧需清仓` + (s.new_buy_count ? `，另有 ${s.new_buy_count} 只新入右侧` : '');
+      $('heroSub').textContent = '请在次日 09:31–10:00 优先卖出破位标的，再按下方手数计算器核验新开仓与 511580 归集。';
+    } else if(s.new_buy_count > 0){
+      hero.classList.add('urgent-buy');
+      $('heroTitle').textContent = `明早有 ${s.new_buy_count} 只新入右侧且溢价合格`;
+      $('heroSub').textContent = '09:31–10:00 复核实时折溢价率未超红线后，先卖 511580 释放现金，再挂限价单买入。';
+    } else if(s.right_side_count === 0){
+      $('heroTitle').textContent = '当前 0 / 6 标的处于右侧 · 明日无需操作';
+      $('heroSub').textContent = '全市场趋势退潮，第一层进攻舱保持空仓，闲置资金安睡 511580 短债现金池自动生息。';
+    } else {
+      $('heroTitle').textContent = `当前 ${s.right_side_count} / 6 处于右侧 · 无新切换，静默持有`;
+      $('heroSub').textContent = `右侧队列：${rsPoles.map(p=>`${p.name}(${p.temp}${p.scheme_b.premium_ok?'':'·溢价拦截'})`).join('、')}。已建仓者继续持有，未建仓且放行者可按下方计算器补齐。`;
+    }
+
+    // 5-slot pips
+    const pips = [];
+    for(let i=0;i<DATA.max_slots;i++){
+      const p = rsPoles[i];
+      if(p){
+        const cls = p.scheme_b.premium_ok ? 'pip on' : 'pip hold';
+        pips.push(`<div class="${cls}" title="${p.name} 强度分 ${fmt(p.score,1)}">${p.name.slice(0,2)}</div>`);
+      } else {
+        pips.push(`<div class="pip">空槽${i+1}</div>`);
+      }
+    }
+    $('slotPips').innerHTML = pips.join('');
+    $('slotLabel').textContent = `理论右侧槽位 ${Math.min(s.right_side_count, DATA.max_slots)}/${DATA.max_slots} · 您勾选已持有 ${myHoldCount} 只`;
+
+    const cp = DATA.support && DATA.support.cash_pool;
+    $('statStrip').innerHTML = `
+      <div class="stat-box"><div class="sl">右侧运行中</div><div class="sv ${s.right_side_count?'up':''}">${s.right_side_count} / 6</div></div>
+      <div class="stat-box"><div class="sl">方案 B 放行可买</div><div class="sv ${s.actionable_count?'up':''}">${s.actionable_count} 只</div></div>
+      <div class="stat-box"><div class="sl">溢价红线拦截</div><div class="sv ${s.blocked_premium_count?'warn':''}">${s.blocked_premium_count} 只</div></div>
+      <div class="stat-box"><div class="sl">511580 现金池 (1手)</div><div class="sv">${cp ? fmt(cp.lot_rmb,0)+' 元' : '--'}</div></div>
+    `;
+  }
+
+  function badgeClass(st){
+    if(st==='buy_new' || st==='hold_right_side') return 'buy';
+    if(st==='sell_exit') return 'sell';
+    if(st==='blocked_premium') return 'warn';
+    return 'flat';
+  }
+
+  function renderPoles(){
+    const holds = getHoldings();
+    const cards = (DATA.poles || []).map(p => {
+      const sb = p.scheme_b;
+      const isHeld = !!holds[p.code];
+      const chgCls = p.day_chg_pct >= 0 ? 'up' : 'dn';
+      const premCls = sb.effective_premium_pct === null ? 'dm'
+        : (!sb.premium_ok ? 'warn' : (sb.effective_premium_pct > 2.5 ? 'warn' : 'dn'));
+      const capStr = p.prem_cap_pct ? `红线 ≤ +${fmt(p.prem_cap_pct,1)}%` : '本土宽基';
+      const limStr = sb.max_buy_limit ? `≤ ${fmt(sb.max_buy_limit,3)}` : '盘口对价';
+      const coordLabel = p.is_right_side ? '退出参考价 / 安全垫' : '78日突破价 / 距离';
+      const coordVal = p.is_right_side
+        ? `${fmt(p.exit_price,3)} (${fmtSigned(p.exit_buffer_pct,1)})`
+        : `${fmt(p.breakout_price,3)} (${fmtSigned(p.breakout_dist_pct,1)})`;
+      const phaseTxt = p.phase ? `· ${p.phase}` : '';
+      const rankTxt = p.slot_rank ? `第 ${p.slot_rank} 顺位` : `强度 ${fmt(p.score,1)}`;
+
+      return `<article class="pole st-${sb.status}">
+        <div class="p-head">
+          <div class="p-title">
+            <div class="p-name">
+              <span>${p.name}</span>
+              <span class="p-code">${p.code}</span>
+              <span class="badge t0">${p.budget_pct}% · ${p.t0?'T+0':'T+1'}</span>
+            </div>
+            <div class="p-role">${p.role}</div>
+          </div>
+          <span class="badge ${badgeClass(sb.status)}">${sb.status_label}</span>
+        </div>
+
+        <div class="p-pxrow">
+          <div>
+            <span class="p-px">${fmt(p.close,3)}</span>
+            <span class="p-chg ${chgCls}">${fmtSigned(p.day_chg_pct,2)}</span>
+          </div>
+          <div class="p-tags">
+            <span class="temp-chip temp-${p.temp}">${p.temp}${phaseTxt}</span>
+            <span class="temp-chip mono">${rankTxt}</span>
+          </div>
+        </div>
+
+        <div class="spark-wrap">
+          <div class="spark-meta">近90日 · ${p.is_right_side?'绿虚线=退出线':'蓝虚线=78日突破线'}</div>
+          ${buildSparkSVG(p)}
+        </div>
+
+        <div class="kv-list">
+          <div class="kv">
+            <span>${sb.ref_nav_label} / 折溢价 (${capStr})</span>
+            <b class="${premCls}">${sb.ref_nav ? fmt(sb.ref_nav,4) : '--'} ｜ ${fmtSigned(sb.effective_premium_pct,2)}</b>
+          </div>
+          <div class="kv">
+            <span>方案 B 最高买入限价</span>
+            <b>${limStr}</b>
+          </div>
+          <div class="kv">
+            <span>${coordLabel}</span>
+            <b>${coordVal}</b>
+          </div>
+          <div class="kv">
+            <span>日成交额 / 20日日波动</span>
+            <b>${p.amount_yi ? fmt(p.amount_yi,2)+' 亿' : '--'} ｜ ${p.vol20_daily_pct ? fmt(p.vol20_daily_pct,2)+'%' : '--'}</b>
+          </div>
+        </div>
+
+        <div class="p-foot">
+          <label class="hold-toggle">
+            <input type="checkbox" ${isHeld?'checked':''} data-hold-code="${p.code}">
+            <span>我已持有</span>
+          </label>
+          <span class="dm" style="font-size:11px;text-align:right">${p.order_hint.slice(0,22)}${p.order_hint.length>22?'…':''}</span>
+        </div>
+      </article>`;
+    });
+    $('polesGrid').innerHTML = cards.join('');
+    document.querySelectorAll('input[data-hold-code]').forEach(el => {
+      el.addEventListener('change', e => setHolding(e.target.dataset.holdCode, e.target.checked));
+    });
+  }
+
+  function renderOil(){
+    const o = DATA.oil_fair_value;
+    if(!o){
+      $('oilStatusBadge').className = 'badge warn';
+      $('oilStatusBadge').textContent = '估值暂缺';
+      $('oilGrid').innerHTML = '';
+      $('oilFormula').textContent = '今日未能取齐 501018 官方净值或隔夜美油/汇率数据，下单前请手工核验。';
+      return;
+    }
+    $('oilStatusBadge').className = 'badge ' + (o.within_cap ? 'buy' : 'warn');
+    $('oilStatusBadge').textContent = o.within_cap
+      ? `折溢价 ${fmtSigned(o.fair_premium_pct)} ≤ +3.0% 放行`
+      : `真实估溢价 ${fmtSigned(o.fair_premium_pct)} > +3.0% 拦截`;
+
+    $('oilGrid').innerHTML = `
+      <div class="oil-box">
+        <div class="ol">最新官方单位净值 (${o.official_nav_date})</div>
+        <div class="ov">${fmt(o.official_nav,4)}</div>
+        <div class="os">非实时！勿直接对比现价</div>
+      </div>
+      <div class="oil-box">
+        <div class="ol">净值日以来原油篮子 (${o.basket_desc})</div>
+        <div class="ov ${o.crude_chg_pct>=0?'up':'dn'}">${fmtSigned(o.crude_chg_pct,2)}</div>
+        <div class="os">USO ${fmtSigned(o.uso_chg_pct,2)} · BNO ${fmtSigned(o.bno_chg_pct,2)}</div>
+      </div>
+      <div class="oil-box">
+        <div class="ol">今日盘前公允估值</div>
+        <div class="ov">${fmt(o.fair_value,4)}</div>
+        <div class="os">USD/CNY ${fmt(o.fx_spot,4)} (${fmtSigned(o.fx_chg_pct,2)})</div>
+      </div>
+      <div class="oil-box hi">
+        <div class="ol">方案 B 最高买入限价 (× 1.03)</div>
+        <div class="ov ac">${fmt(o.max_buy_limit,3)}</div>
+        <div class="os">最新收盘 ${fmt(o.market_price,3)} (估溢价 ${fmtSigned(o.fair_premium_pct,2)})</div>
+      </div>
+    `;
+    $('oilFormula').innerHTML = `<b>公式实算</b>：${fmt(o.official_nav,4)} × (1 ${fmtSigned(o.crude_chg_pct,2)}) × (1 ${fmtSigned(o.fx_chg_pct,2)}) = <b>${fmt(o.fair_value,4)}</b> → 向下取整 ×1.03 = <b>${fmt(o.max_buy_limit,3)} 元</b>。` +
+      `（USO 基准 ${o.uso_base_date} ${fmt(o.uso_base,2)} → ${o.uso_latest_date} ${fmt(o.uso_latest,2)}）`;
+
+    if(!$('simOilNav').dataset.inited){
+      $('simOilNav').value = o.official_nav;
+      $('simOilCrudePct').value = o.crude_chg_pct;
+      $('simOilFxPct').value = o.fx_chg_pct;
+      $('simOilMkt').value = o.market_price;
+      $('simOilNav').dataset.inited = '1';
+      recalcSimOil();
+    }
+  }
+
+  function recalcSimOil(){
+    const nav = Number($('simOilNav').value) || 0;
+    const cp = Number($('simOilCrudePct').value) || 0;
+    const fp = Number($('simOilFxPct').value) || 0;
+    const mkt = Number($('simOilMkt').value) || 0;
+    if(nav <= 0){ $('simOilOut').textContent = '请输入有效净值'; return; }
+    const fv = nav * (1 + cp/100) * (1 + fp/100);
+    const lim = Math.floor(fv * 1.03 * 1000) / 1000;
+    const prem = (mkt > 0 && fv > 0) ? ((mkt / fv - 1) * 100) : null;
+    const ok = prem !== null && prem <= 3.0001;
+    $('simOilOut').innerHTML = `手算公允估值 <b>${fv.toFixed(4)}</b> ｜ <b>最高买入限价 (103%) = ${lim.toFixed(3)} 元</b>` +
+      (prem !== null ? ` ｜ 当前盘口估溢价 <b class="${ok?'dn':'warn'}">${fmtSigned(prem,2)} (${ok?'≤ 3% 放行':'超 3% 禁追高'})</b>` : '');
+  }
+
+  function renderCalc(){
+    const equityRmb = (Number($('inpEquityWan').value) || 180) * 10000;
+    const availCash = Math.max(0, Number($('inpAvailCash').value) || 0);
+    const poolPx = Number($('inpPoolPx').value) || (DATA.support && DATA.support.cash_pool && DATA.support.cash_pool.price) || 110.2;
+    const poolLotRmb = poolPx * 100;
+    const holds = getHoldings();
+
+    const hlCapWan = (equityRmb * 0.30) / 10000;
+    const hlTierWan = (equityRmb * 0.075) / 10000;
+    $('hlBudgetHint').textContent = `红利30%额度：${hlCapWan.toFixed(1)}万 (每档${hlTierWan.toFixed(2)}万)`;
+
+    const rows = (DATA.poles || []).map(p => {
+      const sb = p.scheme_b;
+      const bud = equityRmb * (p.budget_pct / 100);
+      const refPx = (sb.max_buy_limit && p.close > sb.max_buy_limit) ? sb.max_buy_limit : p.close;
+      const shares = refPx > 0 ? Math.floor(bud / (refPx * 100)) * 100 : 0;
+      const estAmt = shares * refPx;
+      const needFromPool = Math.max(0, estAmt - availCash);
+      const sellPoolLots = poolLotRmb > 0 ? Math.ceil(needFromPool / poolLotRmb) : 0;
+      const isHeld = !!holds[p.code];
+
+      let actionCell = `${shares.toLocaleString()} 股`;
+      if(p.code === '501018' && shares >= 300){
+        const part = Math.floor(shares / 300) * 100;
+        const rem = shares - part * 2;
+        actionCell += ` <span class="dm" style="font-size:11px">(拆3笔: ${part}/${part}/${rem})</span>`;
+      }
+      if(isHeld && p.is_right_side){
+        actionCell = `<span class="dm">已持有 · 无需再买</span>`;
+      } else if(!p.is_right_side){
+        actionCell = `<span class="dm">非右侧 · 0 股</span>`;
+      } else if(!sb.premium_ok){
+        actionCell = `<span class="warn">溢价拦截 · 0 股</span>`;
+      }
+
+      const poolCell = (!p.is_right_side || !sb.premium_ok || isHeld)
+        ? `<span class="dm">--</span>`
+        : (sellPoolLots > 0 ? `卖 <b>${sellPoolLots} 手</b> (${(sellPoolLots*100).toLocaleString()}份)` : `<span class="dn">可用现金足够</span>`);
+
+      return `<tr>
+        <td><b>${p.name}</b> <span class="mono dm">${p.code}</span></td>
+        <td><span class="badge ${badgeClass(sb.status)}">${sb.status_label}</span></td>
+        <td class="num">${(bud/10000).toFixed(1)} 万 (${p.budget_pct}%)</td>
+        <td class="num">${sb.max_buy_limit ? '≤ '+fmt(sb.max_buy_limit,3) : fmt(p.close,3)}</td>
+        <td class="num">${actionCell}</td>
+        <td class="num">${poolCell}</td>
+      </tr>`;
+    });
+    $('calcBody').innerHTML = rows.join('');
+  }
+
+  function renderNasdaq(){
+    const ndx = DATA.nasdaq_sentinel;
+    if(!ndx) return;
+    $('ndxBadge').className = 'badge ' + (ndx.awakened ? 'buy' : 'flat');
+    $('ndxBadge').textContent = ndx.awakened ? '已唤醒' : (ndx.cheapest ? `休眠 · 最低 ${fmtSigned(ndx.cheapest.premium_pct)}` : '休眠');
+    $('ndxSummary').innerHTML = `美股基准 <b>QQQ</b> (${ndx.qqq_date || '--'} 收 ${fmt(ndx.qqq_close,2)}，温度 <b>${ndx.qqq_temp}</b>，${ndx.qqq_is_right_side?'<span class="up">处于右侧</span>':'非右侧'})。` +
+      `只有当 QQQ 处于右侧 <b>且</b> 场内至少一只纳指 100 ETF 折溢价率 <b>≤ +3.0%</b> 时才唤醒。`;
+
+    $('ndxBody').innerHTML = (ndx.etfs || []).map(x => `<tr>
+      <td class="mono">${x.code}</td>
+      <td>${x.name}</td>
+      <td class="num">${fmt(x.price,3)}</td>
+      <td class="num">${fmt(x.iopv,4)}</td>
+      <td class="num ${x.eligible?'dn':'warn'}"><b>${fmtSigned(x.premium_pct,2)}</b></td>
+      <td class="num">${x.amount_yi ? fmt(x.amount_yi,2) : '--'}</td>
+      <td>${x.eligible ? '<span class="badge buy">达标</span>' : '<span class="badge flat">超标</span>'}</td>
+    </tr>`).join('');
+  }
+
+  function renderHistory(){
+    $('histCount').textContent = `${HISTORY.length} 条`;
+    if(!HISTORY.length){
+      $('histBody').innerHTML = `<tr><td colspan="7" class="dm" style="text-align:center;padding:16px">尚无信号切换记录（首次上线后每逢新入右侧或破右侧自动归档）</td></tr>`;
+      return;
+    }
+    $('histBody').innerHTML = HISTORY.slice(0, 40).map(h => `<tr>
+      <td class="mono">${h.trade_date}</td>
+      <td><b>${h.name}</b> <span class="mono dm">${h.code}</span></td>
+      <td><span class="badge ${h.event==='exit_right_side'?'sell':'buy'}">${h.event==='exit_right_side'?'破右侧离场':'新入右侧'}</span></td>
+      <td class="num">${fmt(h.close,3)}</td>
+      <td class="num">${fmtSigned(h.premium_pct,2)}</td>
+      <td class="num">${h.max_buy_limit ? fmt(h.max_buy_limit,3) : '--'}</td>
+      <td>${h.note || ''}</td>
+    </tr>`).join('');
+  }
+
+  function renderHealth(){
+    const chks = DATA.health_checks || [];
+    const okCnt = chks.filter(c => c.ok).length;
+    const allOk = chks.length > 0 && okCnt === chks.length;
+    $('healthPill').className = 'pill ' + (allOk ? 'ok' : 'warn');
+    $('healthPill').innerHTML = `<i class="dot"></i><span>体检 ${okCnt}/${chks.length}</span>`;
+    $('chkSummaryPill').textContent = `${okCnt}/${chks.length} 正常`;
+    $('chkGrid').innerHTML = chks.map(c => `<div class="chk-item">
+      <span class="chk-dot ${c.ok?'ok':'bad'}"></span>
+      <div><b>${c.name}</b><div class="dm mono" style="font-size:11px;margin-top:2px">${c.detail}</div></div>
+    </div>`).join('');
+  }
+
+  function renderAll(){
+    if(!DATA) return;
+    const modeTag = DATA.run_mode === 'premarket' ? '08:55 盘前原油刷新' : '盘后全量巡检';
+    $('datePill').textContent = `${DATA.trade_date} · ${modeTag}`;
+    renderBanners();
+    renderHero();
+    renderPoles();
+    renderOil();
+    renderCalc();
+    renderNasdaq();
+    renderHistory();
+    renderHealth();
+    $('footNote').textContent = `策略版本：${DATA.strategy_version} ｜ 数据更新时间：${DATA.updated_at_bjt} (北京时间) ｜ 纯静态零密钥面板`;
+  }
+
+  // Bind inputs
+  const savedCfg = getCfg();
+  if(savedCfg.equityWan) $('inpEquityWan').value = savedCfg.equityWan;
+  if(savedCfg.availCash !== undefined) $('inpAvailCash').value = savedCfg.availCash;
+  ['inpEquityWan','inpAvailCash','inpPoolPx'].forEach(id => {
+    $(id).addEventListener('input', ()=>{ saveCfg(); renderCalc(); });
+  });
+  ['simOilNav','simOilCrudePct','simOilFxPct','simOilMkt'].forEach(id => {
+    $(id).addEventListener('input', recalcSimOil);
+  });
+
+  // Load JSON with cache-busting timestamp
+  const q = '?t=' + Math.floor(Date.now() / 60000);
+  Promise.all([
+    fetch('./data/latest.json' + q).then(r => { if(!r.ok) throw new Error('latest.json HTTP ' + r.status); return r.json(); }),
+    fetch('./data/history.json' + q).then(r => r.ok ? r.json() : []).catch(() => [])
+  ]).then(([latest, hist]) => {
+    DATA = latest;
+    HISTORY = Array.isArray(hist) ? hist : [];
+    if(DATA.support && DATA.support.cash_pool && DATA.support.cash_pool.price){
+      $('inpPoolPx').value = Number(DATA.support.cash_pool.price).toFixed(3);
+    }
+    renderAll();
+  }).catch(err => {
+    $('heroTitle').textContent = '数据加载失败';
+    $('heroSub').textContent = String(err);
+    $('healthPill').className = 'pill bad';
+    $('healthPill').innerHTML = '<i class="dot"></i><span>加载异常</span>';
+  });
+})();
+</script>
+</body>
+</html>
