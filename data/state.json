@@ -1,34 +1,57 @@
 {
   "last_evening_trade_date": "2026-12-03",
-  "last_evening_run_bjt": "2026-12-03 23:16:36",
+  "last_evening_run_bjt": "2026-12-04 06:47:24",
   "last_evening_bark": "skipped",
   "pole_states": {
     "159915": {
       "is_rs": false,
-      "status": "flat"
+      "status": "flat",
+      "source": "official_api"
     },
     "159920": {
       "is_rs": false,
-      "status": "flat"
+      "status": "flat",
+      "source": "official_api"
     },
     "513520": {
       "is_rs": false,
-      "status": "flat"
+      "status": "flat",
+      "source": "official_api"
     },
     "518880": {
       "is_rs": false,
-      "status": "flat"
+      "status": "flat",
+      "source": "official_api"
     },
     "159985": {
       "is_rs": false,
-      "status": "flat"
+      "status": "flat",
+      "source": "official_api"
     },
     "501018": {
       "is_rs": false,
-      "status": "flat"
+      "status": "flat",
+      "source": "official_api"
     }
   },
   "last_premarket_date": "2026-12-03",
   "last_premarket_run_bjt": "2026-12-03 23:16:34",
-  "last_premarket_bark": "silent_not_right_side"
+  "last_premarket_bark": "silent_not_right_side",
+  "last_active_engine": "official",
+  "official_tm_ids": {
+    "518880": "329018",
+    "159915": "328558",
+    "159920": "328562",
+    "513520": "328814",
+    "159985": "328609",
+    "501018": "691571",
+    "QQQ": "690873"
+  },
+  "last_official_balance": {
+    "ok": true,
+    "balance": 30.94,
+    "low_balance": false,
+    "threshold": 10.0,
+    "checked_at_bjt": "2026-12-04 06:47:30"
+  }
 }

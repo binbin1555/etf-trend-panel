@@ -1,10 +1,28 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "strategy_version": "方案B终极定稿 v1.0",
   "run_mode": "evening",
   "trade_date": "2026-12-03",
-  "updated_at_bjt": "2026-12-03 23:16:36",
+  "updated_at_bjt": "2026-12-04 06:47:24",
   "max_slots": 5,
+  "engine_status": {
+    "active_engine": "official",
+    "active_engine_label": "趋势动物官方 API",
+    "switched_from_prev": "none",
+    "reason": "官方 API 正常（ETF更新日 2026-12-03，6/6 核心标的就绪）",
+    "official_count": 6,
+    "fallback_count": 0,
+    "missing_official_codes": [],
+    "official_etf_date": "2026-12-03",
+    "balance": {
+      "ok": true,
+      "balance": 30.94,
+      "low_balance": false,
+      "threshold": 10.0,
+      "checked_at_bjt": "2026-12-04 06:47:30"
+    },
+    "parity_official_vs_local": "6/6 一致"
+  },
   "summary": {
     "right_side_count": 0,
     "actionable_count": 0,
@@ -27,6 +45,8 @@
       "t0": false,
       "order_hint": "本土宽基，09:31–10:00 对价限价单",
       "kline_source": "tencent_newfqkline",
+      "signal_source": "official_api",
+      "local_is_right_side": false,
       "trade_date": "2026-12-03",
       "close": 2.479,
       "day_chg_pct": -0.84,
@@ -40,7 +60,7 @@
       "phase": "",
       "days_since_entry": null,
       "gain_since_entry_pct": null,
-      "score": -9.68,
+      "score": 58.19,
       "du": 21.21,
       "exit_price": 3.476,
       "exit_buffer_pct": -28.69,
@@ -614,6 +634,8 @@
       "t0": true,
       "order_hint": "核对盘口折溢价 ≤ +5.0%，限价 ≤ 实时净值×1.05",
       "kline_source": "tencent_newfqkline",
+      "signal_source": "official_api",
+      "local_is_right_side": false,
       "trade_date": "2026-12-03",
       "close": 1.317,
       "day_chg_pct": -0.45,
@@ -627,7 +649,7 @@
       "phase": "",
       "days_since_entry": null,
       "gain_since_entry_pct": null,
-      "score": -15.73,
+      "score": 33.78,
       "du": 17.31,
       "exit_price": 1.474,
       "exit_buffer_pct": -10.66,
@@ -1201,6 +1223,8 @@
       "t0": true,
       "order_hint": "核对盘口折溢价 ≤ +5.0%，限价 ≤ 实时净值×1.05",
       "kline_source": "tencent_newfqkline",
+      "signal_source": "official_api",
+      "local_is_right_side": false,
       "trade_date": "2026-12-03",
       "close": 2.068,
       "day_chg_pct": 1.57,
@@ -1214,7 +1238,7 @@
       "phase": "",
       "days_since_entry": null,
       "gain_since_entry_pct": null,
-      "score": -7.16,
+      "score": 65.74,
       "du": 11.23,
       "exit_price": 2.278,
       "exit_buffer_pct": -9.2,
@@ -1788,6 +1812,8 @@
       "t0": true,
       "order_hint": "境内实物黄金，09:31–10:00 对价限价单",
       "kline_source": "tencent_newfqkline",
+      "signal_source": "official_api",
+      "local_is_right_side": false,
       "trade_date": "2026-12-03",
       "close": 7.499,
       "day_chg_pct": 2.05,
@@ -1801,7 +1827,7 @@
       "phase": "冬至",
       "days_since_entry": -18,
       "gain_since_entry_pct": -4.5,
-      "score": -16.0,
+      "score": 35.66,
       "du": 20.53,
       "exit_price": 9.127,
       "exit_buffer_pct": -17.83,
@@ -2375,6 +2401,8 @@
       "t0": true,
       "order_hint": "注意期货持仓限额溢价：折溢价 ≤ +5.0% 才开新仓",
       "kline_source": "tencent_newfqkline",
+      "signal_source": "official_api",
+      "local_is_right_side": false,
       "trade_date": "2026-12-03",
       "close": 2.258,
       "day_chg_pct": -1.4,
@@ -2388,7 +2416,7 @@
       "phase": "",
       "days_since_entry": null,
       "gain_since_entry_pct": null,
-      "score": 2.59,
+      "score": 83.81,
       "du": 7.13,
       "exit_price": 2.342,
       "exit_buffer_pct": -3.59,
@@ -2962,6 +2990,8 @@
       "t0": true,
       "order_hint": "无实时IOPV！严守盘前公允估值×1.03，早盘拆2~3笔挂限价单不追高",
       "kline_source": "tencent_newfqkline",
+      "signal_source": "official_api",
+      "local_is_right_side": false,
       "trade_date": "2026-12-03",
       "close": 2.015,
       "day_chg_pct": -0.89,
@@ -2975,7 +3005,7 @@
       "phase": "",
       "days_since_entry": null,
       "gain_since_entry_pct": null,
-      "score": -2.18,
+      "score": 67.58,
       "du": 8.31,
       "exit_price": 2.18,
       "exit_buffer_pct": -7.57,
@@ -2987,12 +3017,12 @@
         "event": "stay_flat",
         "status": "flat",
         "status_label": "非右侧 · 空仓观望",
-        "effective_premium_pct": 3.17,
-        "ref_nav": 1.9531,
+        "effective_premium_pct": 3.56,
+        "ref_nav": 1.9456,
         "ref_nav_label": "盘前公允估值",
-        "max_buy_limit": 2.011,
+        "max_buy_limit": 2.004,
         "premium_ok": false,
-        "premium_note": "相对公允估值 +3.17% > +3.0% 红线，严禁追高（最高限价 2.011）"
+        "premium_note": "相对公允估值 +3.56% > +3.0% 红线，严禁追高（最高限价 2.004）"
       },
       "sparkline": [
         {
@@ -3545,31 +3575,31 @@
     "uso_base_date": "2026-12-02",
     "uso_base": 145.46,
     "uso_latest_date": "2026-12-03",
-    "uso_latest": 140.98,
-    "uso_chg_pct": -3.08,
+    "uso_latest": 140.18,
+    "uso_chg_pct": -3.63,
     "bno_base_date": "2026-12-02",
     "bno_base": 62.64,
     "bno_latest_date": "2026-12-03",
-    "bno_latest": 60.85,
-    "bno_chg_pct": -2.86,
-    "crude_chg_pct": -2.97,
+    "bno_latest": 60.72,
+    "bno_chg_pct": -3.07,
+    "crude_chg_pct": -3.35,
     "fx_base_date": "2026-12-02",
     "fx_base": 6.6633,
-    "fx_spot": 6.6596,
-    "fx_chg_pct": -0.06,
-    "fair_value": 1.9531,
-    "max_buy_limit": 2.011,
+    "fx_spot": 6.6601,
+    "fx_chg_pct": -0.05,
+    "fair_value": 1.9456,
+    "max_buy_limit": 2.004,
     "premium_cap_pct": 3.0,
     "market_price": 2.015,
-    "fair_premium_pct": 3.17,
+    "fair_premium_pct": 3.56,
     "within_cap": false
   },
   "nasdaq_sentinel": {
     "qqq_is_right_side": false,
     "qqq_temp": "平",
-    "qqq_date": "2026-12-03",
-    "qqq_close": 668.34,
-    "qqq_source": "tencent_usQQQ.OQ",
+    "qqq_date": "2026-12-02",
+    "qqq_close": 672.16,
+    "qqq_source": "official_api",
     "premium_cap_pct": 3.0,
     "cheapest": {
       "symbol": "sz159513",
@@ -3723,6 +3753,16 @@
   },
   "health_checks": [
     {
+      "name": "主备信号引擎状态",
+      "ok": true,
+      "detail": "趋势动物官方 API | 官方 API 正常（ETF更新日 2026-12-03，6/6 核心标的就绪） | 官方/逆向右侧比对 6/6"
+    },
+    {
+      "name": "趋势动物 API 余额",
+      "ok": true,
+      "detail": "¥30.94 (正常)"
+    },
+    {
       "name": "场内行情与 IOPV 快照",
       "ok": true,
       "detail": "已拉取 20/20 只场内标的"
@@ -3740,22 +3780,22 @@
     {
       "name": "隔夜美油 USO",
       "ok": true,
-      "detail": "2026-12-03 = 140.98 (tencent_us_newfqkline)"
+      "detail": "2026-12-03 = 140.18 (tencent_us_newfqkline)"
     },
     {
       "name": "隔夜布油 BNO",
       "ok": true,
-      "detail": "2026-12-03 = 60.85 (tencent_us_newfqkline)"
+      "detail": "2026-12-03 = 60.72 (tencent_us_newfqkline)"
     },
     {
       "name": "美元兑人民币 USD/CNY",
       "ok": true,
-      "detail": "6.6596 (yahoo_cnyx+sina_spot)"
+      "detail": "6.6601 (yahoo_cnyx+sina_spot)"
     },
     {
       "name": "纳指100 休眠观察哨",
       "ok": true,
-      "detail": "QQQ(2026-12-03) 平 / 12/12只场内IOPV就绪"
+      "detail": "QQQ(2026-12-02) 平 [official_api] / 12/12只场内IOPV就绪"
     }
   ]
 }

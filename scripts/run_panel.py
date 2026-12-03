@@ -3,10 +3,16 @@
 """
 第一层 · 六极右侧趋势自动巡检 + 方案 B 溢价核验 + 501018 盘前 103% 限价测算 + Bark 推送
 =====================================================================================
+双引擎热切换架构：
+  - 主引擎：趋势动物官方 API（TRENDTRADER_API_KEY），每次盘后巡检优先请求官方接口
+  - 备用引擎：本地纯标准库逆向引擎（trend_math.py），在官方 API 报错、欠费、超时、停更滞后或未配置密钥时自动无缝接管
+  - 自动回切：后续任意交易日官方 API 恢复更新后自动切回官方信号源，并推送恢复通知
+
 用法：
-  python3 scripts/run_panel.py --mode evening    # 交易日 21:05 盘后主巡检（全量信号+IOPV+原油估值+Bark）
+  python3 scripts/run_panel.py --mode evening    # 交易日 21:05 盘后主巡检（官方API优先+逆向热备+IOPV+原油估值+Bark）
   python3 scripts/run_panel.py --mode premarket  # 交易日 08:55 盘前原油 103% 限价刷新（美盘刚收盘）
-  python3 scripts/run_panel.py --force           # 强制重跑并跳过幂等去重（用于手动测试/补跑）
+  python3 scripts/run_panel.py --force           # 强制重跑并跳过幂等去重
+  python3 scripts/run_panel.py --force-fallback  # 容灾演练：强制跳过官方 API 走逆向备用引擎
   python3 scripts/run_panel.py --no-bark         # 仅更新本地 JSON，不发 Bark
 """
 import argparse
@@ -16,7 +22,7 @@ import os
 from pathlib import Path
 import sys
 import time
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 import urllib.request
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -25,6 +31,7 @@ if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
 import market_data as md
+import official_api as oapi
 import trend_math as tm
 
 BJT = datetime.timezone(datetime.timedelta(hours=8))
@@ -153,7 +160,6 @@ def save_json(path: Path, data) -> None:
 
 
 def is_calendar_trading_day(day_str: str) -> Optional[bool]:
-    """查询本地官方交易日历；若当年日历不存在返回 None（交由行情日期/工作日判断）。"""
     year = day_str[:4]
     cal_file = CAL_DIR / f"{year}.json"
     if not cal_file.exists():
@@ -173,7 +179,6 @@ def send_bark(
     group: str = "六极右侧趋势",
     level: str = "timeSensitive",
 ) -> Tuple[bool, str]:
-    """发送 Bark 推送（支持完整 URL 如 https://api.day.app/<key> 或纯 key）。"""
     if not bark_url:
         return False, "BARK_URL 未配置，跳过推送"
     base = bark_url.strip().rstrip("/")
@@ -291,6 +296,102 @@ def evaluate_scheme_b(
     }
 
 
+def resolve_dual_engine_signals(
+    trade_date: str,
+    core_codes: List[str],
+    state: Dict[str, object],
+    api_key: str = "",
+    force_fallback: bool = False,
+    official_fetcher: Callable = oapi.fetch_official_signals,
+) -> Tuple[Dict[str, Dict[str, object]], Optional[Dict[str, object]], Dict[str, object], Dict[str, str]]:
+    """
+    核心双引擎调度器（官方 API 优先 → 故障/停更自动切逆向 → 恢复自动切回）：
+      返回 (official_core_map, official_qqq_sig, engine_status, updated_tm_ids)
+    """
+    prev_engine = str(state.get("last_active_engine") or "")
+    cached_tm_ids = dict(state.get("official_tm_ids") or {})
+    prev_balance = state.get("last_official_balance")
+
+    if force_fallback:
+        reason = "手动容灾演练（--force-fallback），本次跳过官方 API"
+        switched = "failover_to_fallback" if prev_engine in ("official", "official_partial") else "none"
+        return {}, None, {
+            "active_engine": "fallback",
+            "active_engine_label": "逆向备用引擎（演练）",
+            "switched_from_prev": switched,
+            "reason": reason,
+            "official_count": 0,
+            "fallback_count": len(core_codes),
+            "official_etf_date": None,
+            "balance": dict(prev_balance, cached=True) if isinstance(prev_balance, dict) and prev_balance.get("ok") else None,
+        }, cached_tm_ids
+
+    if not api_key or not api_key.strip():
+        reason = "未配置 TRENDTRADER_API_KEY，当前由本地逆向备用引擎驱动（配置密钥后自动切至官方 API）"
+        switched = "failover_to_fallback" if prev_engine in ("official", "official_partial") else "none"
+        return {}, None, {
+            "active_engine": "fallback",
+            "active_engine_label": "逆向备用引擎（待配密钥）",
+            "switched_from_prev": switched,
+            "reason": reason,
+            "official_count": 0,
+            "fallback_count": len(core_codes),
+            "official_etf_date": None,
+            "balance": dict(prev_balance, cached=True) if isinstance(prev_balance, dict) and prev_balance.get("ok") else None,
+        }, cached_tm_ids
+
+    try:
+        res = official_fetcher(
+            api_key=api_key,
+            core_codes=core_codes,
+            trade_date=trade_date,
+            cached_tm_ids=cached_tm_ids,
+            include_qqq=True,
+        )
+        core_sigs = dict(res.get("core_signals") or {})
+        missing = list(res.get("missing_core") or [])
+        updated_tm_ids = dict(res.get("tm_ids") or cached_tm_ids)
+        bal = res.get("balance")
+        if (not isinstance(bal, dict) or not bal.get("ok")) and isinstance(prev_balance, dict) and prev_balance.get("ok"):
+            bal = dict(prev_balance, cached=True)
+
+        if len(core_sigs) == len(core_codes):
+            active = "official"
+            label = "趋势动物官方 API"
+            reason = f"官方 API 正常（ETF更新日 {res.get('official_etf_date') or trade_date}，6/6 核心标的就绪）"
+        else:
+            active = "official_partial"
+            label = f"官方 API 主用 ({len(core_sigs)}/6) + 逆向补齐"
+            reason = f"官方 API 覆盖 {len(core_sigs)}/6 只，缺失标的（{','.join(missing)}）由逆向备用引擎无缝补齐"
+
+        switched = "recovered_to_official" if prev_engine == "fallback" else "none"
+        return core_sigs, res.get("qqq_signal"), {
+            "active_engine": active,
+            "active_engine_label": label,
+            "switched_from_prev": switched,
+            "reason": reason,
+            "official_count": len(core_sigs),
+            "fallback_count": len(missing),
+            "missing_official_codes": missing,
+            "official_etf_date": res.get("official_etf_date") or res.get("official_a_date"),
+            "balance": bal,
+        }, updated_tm_ids
+
+    except Exception as exc:
+        err_msg = str(exc).strip() or type(exc).__name__
+        switched = "failover_to_fallback" if prev_engine in ("official", "official_partial") else "none"
+        return {}, None, {
+            "active_engine": "fallback",
+            "active_engine_label": "逆向备用引擎接管",
+            "switched_from_prev": switched,
+            "reason": f"官方 API 异常/停更自动切换：{err_msg}",
+            "official_count": 0,
+            "fallback_count": len(core_codes),
+            "official_etf_date": None,
+            "balance": dict(prev_balance, cached=True) if isinstance(prev_balance, dict) and prev_balance.get("ok") else None,
+        }, cached_tm_ids
+
+
 def fetch_oil_fair_bundle(oil_market_price: float) -> Tuple[Optional[Dict[str, object]], List[Dict[str, object]]]:
     """统一抓取 501018 官方净值、USO、BNO、USD/CNY 并计算公允估值与检查项。"""
     checks: List[Dict[str, object]] = []
@@ -352,31 +453,28 @@ def fetch_oil_fair_bundle(oil_market_price: float) -> Tuple[Optional[Dict[str, o
     return fair, checks
 
 
-def build_nasdaq_sentinel(quotes: Dict[str, Dict[str, object]]) -> Tuple[Dict[str, object], Dict[str, object]]:
-    """检查后台休眠纳指 100 观察哨（美股 QQQ 真实右侧 + 12 只场内纳指 ETF 最低溢价）。"""
+def build_nasdaq_sentinel(
+    quotes: Dict[str, Dict[str, object]],
+    official_qqq_sig: Optional[Dict[str, object]] = None,
+) -> Tuple[Dict[str, object], Dict[str, object]]:
+    """检查后台休眠纳指 100 观察哨（官方 API QQQ 优先，缺失自动退化为本地 QQQ 逆向引擎 + 12 只场内 IOPV）。"""
     qqq_rs = False
     qqq_temp = "--"
     qqq_date = ""
     qqq_close = None
     qqq_src = ""
     qqq_ok = True
+
+    qqq_bars: List[Dict[str, object]] = []
     try:
-        # 优先用美股 QQQ 计算零溢价失真的纳指100真实右侧
-        qqq_bars, _, qqq_src = md.fetch_us_etf_daily("QQQ", count=260)
-        # fetch_us_etf_daily 默认拼 usQQQ.AM，而 QQQ 在纳斯达克是 .OQ；这里专门走 Yahoo/Tencent QQQ.OQ
+        url = "https://web.ifzq.gtimg.cn/appstock/app/newfqkline/get?param=usQQQ.OQ,day,,,260,qfq"
+        raw = json.loads(md.http_get_text(url, timeout=10, retries=2))
+        node = (raw.get("data") or {}).get("usQQQ.OQ") or {}
+        rows = node.get("qfqday") or node.get("day") or []
+        qqq_bars = [{"date": str(r[0])[:10], "close": float(r[2])} for r in rows if len(r) >= 3 and md._to_float(r[2])]
+        qqq_src = "tencent_usQQQ.OQ"
     except Exception:
         qqq_bars = []
-
-    if len(qqq_bars) < 90:
-        try:
-            url = "https://web.ifzq.gtimg.cn/appstock/app/newfqkline/get?param=usQQQ.OQ,day,,,260,qfq"
-            raw = json.loads(md.http_get_text(url, timeout=10, retries=2))
-            node = (raw.get("data") or {}).get("usQQQ.OQ") or {}
-            rows = node.get("qfqday") or node.get("day") or []
-            qqq_bars = [{"date": str(r[0])[:10], "close": float(r[2])} for r in rows if len(r) >= 3 and md._to_float(r[2])]
-            qqq_src = "tencent_usQQQ.OQ"
-        except Exception:
-            qqq_bars = []
 
     if len(qqq_bars) < 90:
         try:
@@ -407,6 +505,15 @@ def build_nasdaq_sentinel(quotes: Dict[str, Dict[str, object]]) -> Tuple[Dict[st
         qqq_temp = str(ser["temperatures"][idx] or "--")
         qqq_date = dts[idx]
         qqq_close = round(cls[idx], 2)
+
+    if isinstance(official_qqq_sig, dict) and isinstance(official_qqq_sig.get("is_right_side"), bool):
+        qqq_rs = bool(official_qqq_sig["is_right_side"])
+        if official_qqq_sig.get("temp"):
+            qqq_temp = str(official_qqq_sig["temp"])
+        if official_qqq_sig.get("as_of_date"):
+            qqq_date = str(official_qqq_sig["as_of_date"])
+        qqq_src = "official_api"
+        qqq_ok = True
 
     etf_items = []
     for tsym, code, label in NDX_SENTINEL_CODES:
@@ -449,15 +556,20 @@ def build_nasdaq_sentinel(quotes: Dict[str, Dict[str, object]]) -> Tuple[Dict[st
     check = {
         "name": "纳指100 休眠观察哨",
         "ok": bool(qqq_ok and len(valid_prems) >= 8),
-        "detail": f"QQQ({qqq_date or '--'}) {qqq_temp} / {len(valid_prems)}/12只场内IOPV就绪",
+        "detail": f"QQQ({qqq_date or '--'}) {qqq_temp} [{qqq_src}] / {len(valid_prems)}/12只场内IOPV就绪",
     }
     return sentinel, check
 
 
 def compose_evening_bark(latest: Dict[str, object]) -> Tuple[str, str, str]:
-    """根据晚间巡检结果生成极简、重点突出的 Bark 标题、正文与推送级别。"""
+    """根据晚间巡检结果与双引擎切换状态生成极简 Bark 标题、正文与级别。"""
     trade_date = latest["trade_date"]
     poles = latest["poles"]
+    eng = latest.get("engine_status") or {}
+    bal = eng.get("balance") if isinstance(eng.get("balance"), dict) else None
+    low_bal = bool(bal and bal.get("ok") and bal.get("low_balance"))
+    switched = eng.get("switched_from_prev") or "none"
+
     sells = [p for p in poles if p["scheme_b"]["event"] == "exit_right_side"]
     new_buys = [p for p in poles if p["scheme_b"]["status"] == "buy_new"]
     new_blocked = [
@@ -468,7 +580,13 @@ def compose_evening_bark(latest: Dict[str, object]) -> Tuple[str, str, str]:
     sentinel = latest.get("nasdaq_sentinel") or {}
 
     has_action = bool(sells or new_buys or new_blocked or sentinel.get("awakened"))
+    is_urgent = bool(has_action or switched == "failover_to_fallback" or low_bal)
     lines: List[str] = []
+
+    if switched == "failover_to_fallback":
+        lines.append(f"⚠️ 官方API异常/停更，已自动切至逆向备用引擎：{eng.get('reason', '')}")
+    elif switched == "recovered_to_official":
+        lines.append("✅ 趋势动物官方 API 已恢复，已自动切回官方信号源")
 
     if sells:
         s_txt = "、".join(f"{p['name']}({p['code']})" for p in sells)
@@ -493,7 +611,7 @@ def compose_evening_bark(latest: Dict[str, object]) -> Tuple[str, str, str]:
     if active_rs:
         rs_list = "、".join(
             f"{p['name']}({p['temp']}"
-            + (f" 溢价超标" if p["scheme_b"]["status"] == "blocked_premium" else "")
+            + (" 溢价超标" if p["scheme_b"]["status"] == "blocked_premium" else "")
             + ")"
             for p in active_rs
         )
@@ -507,18 +625,26 @@ def compose_evening_bark(latest: Dict[str, object]) -> Tuple[str, str, str]:
             f"原油501018公允 {oil['fair_value']:.4f} | 103%限价 {oil['max_buy_limit']:.3f}（溢价{oil['fair_premium_pct']:+.2f}%）"
         )
 
+    bal_txt = f" · 余额¥{bal['balance']:.2f}" if (bal and bal.get("ok")) else ""
+    lines.append(f"信号源：{eng.get('active_engine_label', '本地逆向引擎')}{bal_txt}")
+    if low_bal:
+        lines.append(f"💳 余额预警：趋势动物 API 余额仅剩 ¥{bal['balance']:.2f} (< ¥{bal.get('threshold', 10):.0f})，请及时充值")
+
     if has_action:
         title = f"🚨 六极趋势信号变动 · {trade_date}"
-        level = "timeSensitive"
+    elif switched == "failover_to_fallback":
+        title = f"⚠️ 官方API切至逆向热备 · {trade_date}"
+    elif switched == "recovered_to_official":
+        title = f"✅ 官方API恢复接管 · {trade_date} ({len(active_rs)}/6右侧)"
+    elif low_bal:
+        title = f"💳 API余额不足预警 · {trade_date}"
     else:
         title = f"六极趋势 · {trade_date} 无调仓 ({len(active_rs)}/6右侧)"
-        level = "passive"
 
-    return title, "\n".join(lines), level
+    return title, "\n".join(lines), ("timeSensitive" if is_urgent else "passive")
 
 
 def compose_premarket_bark(latest: Dict[str, object]) -> Optional[Tuple[str, str, str]]:
-    """仅当 501018 处于右侧状态时，08:55 推送一条简明盘前 103% 限价速报；非右侧静默。"""
     oil_pole = next((p for p in latest.get("poles", []) if p["code"] == "501018"), None)
     oil = latest.get("oil_fair_value")
     if not oil_pole or not oil:
@@ -537,7 +663,7 @@ def compose_premarket_bark(latest: Dict[str, object]) -> Optional[Tuple[str, str
     return title, body, "timeSensitive"
 
 
-def run_evening(force: bool = False, allow_bark: bool = True) -> int:
+def run_evening(force: bool = False, allow_bark: bool = True, force_fallback: bool = False) -> int:
     now_bjt = datetime.datetime.now(BJT)
     today_bjt = now_bjt.strftime("%Y-%m-%d")
     state = load_json(STATE_PATH, {})
@@ -560,7 +686,6 @@ def run_evening(force: bool = False, allow_bark: bool = True) -> int:
         "detail": f"已拉取 {len(quotes)}/{len(all_quote_syms)} 只场内标的",
     })
 
-    # 先拉核心 6 只前复权日线，并核验最新交易日
     klines: Dict[str, Tuple[List[Dict[str, object]], str]] = {}
     latest_dates: List[str] = []
     for cfg in CORE_POLES:
@@ -576,26 +701,41 @@ def run_evening(force: bool = False, allow_bark: bool = True) -> int:
         "detail": f"最新交易日 {trade_date} ({'6/6完全对齐' if same_day_ok else '存在日期差异: ' + ','.join(sorted(set(latest_dates)))})",
     })
 
-    # 若非强制运行，且最新 K 线还没更新到今天（例如周末/节假日），直接静默退出
     if (not force) and (cal_flag is None) and (trade_date != today_bjt):
         print(f"[{today_bjt}] 行情最新交易日为 {trade_date}，今日非 A 股交易日或未收盘，静默退出。")
         return 0
 
-    # 幂等去重：同一交易日 evening 已完整跑过则跳过重复提交与重复推送
     if (not force) and state.get("last_evening_trade_date") == trade_date:
         print(f"[{trade_date}] 晚间巡检已执行过，幂等退出。")
         return 0
 
-    # 原油 501018 公允估值
+    # 1) 优先调用趋势动物官方 API；任何故障/停更/欠费/未配密钥时无缝切至本地逆向备用引擎
+    core_codes = [c["code"] for c in CORE_POLES]
+    api_key = os.environ.get("TRENDTRADER_API_KEY", "").strip()
+    off_core_map, off_qqq_sig, eng_status, updated_tm_ids = resolve_dual_engine_signals(
+        trade_date=trade_date,
+        core_codes=core_codes,
+        state=state,
+        api_key=api_key,
+        force_fallback=force_fallback,
+    )
+
+    # 2) 原油 501018 公允估值
     oil_q = quotes.get("sh501018") or {}
     oil_px = float(oil_q.get("price") or klines["sh501018"][0][-1]["close"])
     oil_fair, oil_checks = fetch_oil_fair_bundle(oil_px)
     checks.extend(oil_checks)
 
-    # 逐只运行冻结右侧趋势引擎
+    # 3) 逐只融合：官方 API 主用（若有）+ 本地逆向引擎永远同步计算（提供90日迷你图、退出参考价、突破距离与热备一致性比对）
+    prev_state_date = str(state.get("last_evening_trade_date") or "")
+    prev_pole_states = state.get("pole_states") if (prev_state_date and prev_state_date < trade_date) else {}
+    parity_total = 0
+    parity_match = 0
+
     pole_results: List[Dict[str, object]] = []
     for cfg in CORE_POLES:
         sym = cfg["symbol"]
+        code = cfg["code"]
         bars, src = klines[sym]
         dts = [str(b["date"]) for b in bars]
         cls = [float(b["close"]) for b in bars]
@@ -603,8 +743,30 @@ def run_evening(force: bool = False, allow_bark: bool = True) -> int:
         idx = len(cls) - 1
         prev_idx = max(0, idx - 1)
 
-        is_rs = bool(ser["is_right_side"][idx])
-        prev_is_rs = bool(ser["is_right_side"][prev_idx])
+        local_is_rs = bool(ser["is_right_side"][idx])
+        local_temp = str(ser["temperatures"][idx] or "平")
+        local_score = round(float(ser["scores"][idx]), 2) if ser["scores"][idx] is not None else 0.0
+
+        off_sig = off_core_map.get(code)
+        if off_sig is not None:
+            is_rs = bool(off_sig["is_right_side"])
+            temp = str(off_sig.get("temp") or local_temp)
+            score = float(off_sig["score"]) if off_sig.get("score") is not None else local_score
+            sig_source = "official_api"
+            parity_total += 1
+            if is_rs == local_is_rs:
+                parity_match += 1
+        else:
+            is_rs = local_is_rs
+            temp = local_temp
+            score = local_score
+            sig_source = "local_fallback"
+
+        if isinstance(prev_pole_states, dict) and code in prev_pole_states and isinstance(prev_pole_states[code].get("is_rs"), bool):
+            prev_is_rs = bool(prev_pole_states[code]["is_rs"])
+        else:
+            prev_is_rs = bool(ser["is_right_side"][prev_idx])
+
         close_px = cls[idx]
         prev_close = cls[prev_idx]
         day_chg_pct = round((close_px / prev_close - 1.0) * 100.0, 2) if prev_close > 0 else 0.0
@@ -622,7 +784,6 @@ def run_evening(force: bool = False, allow_bark: bool = True) -> int:
             oil_fair=oil_fair if sym == "sh501018" else None,
         )
 
-        # 迷你图序列（最近 90 个交易日）
         tail_start = max(0, len(cls) - SPARKLINE_BARS)
         spark = [
             {
@@ -636,7 +797,7 @@ def run_evening(force: bool = False, allow_bark: bool = True) -> int:
 
         pole_results.append({
             "symbol": sym,
-            "code": cfg["code"],
+            "code": code,
             "name": cfg["name"],
             "full_name": cfg["full_name"],
             "role": cfg["role"],
@@ -646,6 +807,8 @@ def run_evening(force: bool = False, allow_bark: bool = True) -> int:
             "t0": cfg["t0"],
             "order_hint": cfg["order_hint"],
             "kline_source": src,
+            "signal_source": sig_source,
+            "local_is_right_side": local_is_rs,
             "trade_date": dts[idx],
             "close": round(close_px, 3),
             "day_chg_pct": day_chg_pct,
@@ -654,12 +817,12 @@ def run_evening(force: bool = False, allow_bark: bool = True) -> int:
             "official_nav": q.get("official_nav"),
             "is_right_side": is_rs,
             "prev_is_right_side": prev_is_rs,
-            "state": int(ser["state"][idx]),
-            "temp": str(ser["temperatures"][idx] or "平"),
+            "state": 1 if is_rs else (0 if int(ser["state"][idx]) == 1 else int(ser["state"][idx])),
+            "temp": temp,
             "phase": str(ser["phases"][idx] or ""),
             "days_since_entry": ser["days_since_entry"][idx],
             "gain_since_entry_pct": round(float(ser["gain_since_entry"][idx]) * 100.0, 2) if ser["gain_since_entry"][idx] is not None else None,
-            "score": round(float(ser["scores"][idx]), 2) if ser["scores"][idx] is not None else 0.0,
+            "score": round(score, 2),
             "du": round(float(du_val), 2) if du_val is not None else None,
             "exit_price": round(float(exit_px), 3) if exit_px else None,
             "exit_buffer_pct": round((close_px / float(exit_px) - 1.0) * 100.0, 2) if (exit_px and exit_px > 0) else None,
@@ -671,16 +834,30 @@ def run_evening(force: bool = False, allow_bark: bool = True) -> int:
             "sparkline": spark,
         })
 
-    # 对右侧标的按原始强度分降序排槽位顺位（上限 5 槽）
+    eng_status["parity_official_vs_local"] = (
+        f"{parity_match}/{parity_total} 一致" if parity_total > 0 else "备用接管中"
+    )
+    checks.insert(0, {
+        "name": "主备信号引擎状态",
+        "ok": eng_status["active_engine"] in ("official", "official_partial"),
+        "detail": f"{eng_status['active_engine_label']} | {eng_status['reason']}"
+                  + (f" | 官方/逆向右侧比对 {parity_match}/{parity_total}" if parity_total else ""),
+    })
+    bal = eng_status.get("balance")
+    if isinstance(bal, dict) and bal.get("ok"):
+        checks.insert(1, {
+            "name": "趋势动物 API 余额",
+            "ok": not bool(bal.get("low_balance")),
+            "detail": f"¥{bal['balance']:.2f}" + (" (缓存值)" if bal.get("cached") else "") + (" — 低于10元请充值!" if bal.get("low_balance") else " (正常)"),
+        })
+
     rs_poles = sorted([p for p in pole_results if p["is_right_side"]], key=lambda x: x["score"], reverse=True)
     for rank_i, p in enumerate(rs_poles, start=1):
         p["slot_rank"] = rank_i
 
-    # 纳指 100 休眠观察哨
-    sentinel, ndx_check = build_nasdaq_sentinel(quotes)
+    sentinel, ndx_check = build_nasdaq_sentinel(quotes, official_qqq_sig=off_qqq_sig)
     checks.append(ndx_check)
 
-    # 现金池与红利参考快照
     cp_q = quotes.get(SUPPORT_CODES["cash_pool"]) or {}
     hl_q = quotes.get(SUPPORT_CODES["dividend"]) or {}
     support = {
@@ -705,12 +882,13 @@ def run_evening(force: bool = False, allow_bark: bool = True) -> int:
     actionable_rs = [p for p in pole_results if p["is_right_side"] and p["scheme_b"]["premium_ok"]]
 
     latest = {
-        "schema_version": "1.0",
+        "schema_version": "1.1",
         "strategy_version": "方案B终极定稿 v1.0",
         "run_mode": "evening",
         "trade_date": trade_date,
         "updated_at_bjt": now_bjt.strftime("%Y-%m-%d %H:%M:%S"),
         "max_slots": MAX_SLOTS,
+        "engine_status": eng_status,
         "summary": {
             "right_side_count": len(rs_poles),
             "actionable_count": len(actionable_rs),
@@ -727,7 +905,6 @@ def run_evening(force: bool = False, allow_bark: bool = True) -> int:
         "health_checks": checks,
     }
 
-    # 追加信号切换日志（仅在有入场/离场事件或首次初始化时记录，避免无谓膨胀）
     history = load_json(HISTORY_PATH, [])
     if not isinstance(history, list):
         history = []
@@ -743,6 +920,7 @@ def run_evening(force: bool = False, allow_bark: bool = True) -> int:
                     "name": p["name"],
                     "event": ev,
                     "status": p["scheme_b"]["status"],
+                    "signal_source": p["signal_source"],
                     "close": p["close"],
                     "premium_pct": p["scheme_b"]["effective_premium_pct"],
                     "max_buy_limit": p["scheme_b"]["max_buy_limit"],
@@ -765,10 +943,20 @@ def run_evening(force: bool = False, allow_bark: bool = True) -> int:
         "last_evening_trade_date": trade_date,
         "last_evening_run_bjt": now_bjt.strftime("%Y-%m-%d %H:%M:%S"),
         "last_evening_bark": bark_status,
-        "pole_states": {p["code"]: {"is_rs": p["is_right_side"], "status": p["scheme_b"]["status"]} for p in pole_results},
+        "last_active_engine": eng_status["active_engine"],
+        "official_tm_ids": updated_tm_ids,
+        "last_official_balance": eng_status.get("balance") if isinstance(eng_status.get("balance"), dict) and eng_status["balance"].get("ok") else state.get("last_official_balance"),
+        "pole_states": {
+            p["code"]: {
+                "is_rs": p["is_right_side"],
+                "status": p["scheme_b"]["status"],
+                "source": p["signal_source"],
+            }
+            for p in pole_results
+        },
     })
     save_json(STATE_PATH, state)
-    print(f"[OK] Evening panel updated for {trade_date} (right_side={len(rs_poles)}/6).")
+    print(f"[OK] Evening panel updated for {trade_date} (engine={eng_status['active_engine']}, right_side={len(rs_poles)}/6).")
     return 0
 
 
@@ -811,7 +999,6 @@ def run_premarket(force: bool = False, allow_bark: bool = True) -> int:
     latest["run_mode"] = "premarket"
     latest["premarket_updated_at_bjt"] = now_bjt.strftime("%Y-%m-%d %H:%M:%S")
     latest["updated_at_bjt"] = now_bjt.strftime("%Y-%m-%d %H:%M:%S")
-    # 替换健康检查里的原油/汇率项
     kept = [c for c in latest.get("health_checks", []) if c.get("name") not in {x["name"] for x in oil_checks}]
     latest["health_checks"] = kept + oil_checks
     save_json(LATEST_PATH, latest)
@@ -838,15 +1025,16 @@ def run_premarket(force: bool = False, allow_bark: bool = True) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="第一层六极右侧趋势监控与 501018 盘前限价测算")
+    parser = argparse.ArgumentParser(description="第一层六极右侧趋势监控与 501018 盘前限价测算（官方API优先+逆向热备）")
     parser.add_argument("--mode", choices=["evening", "premarket"], default="evening")
     parser.add_argument("--force", action="store_true", help="忽略交易日与幂等检查强制重跑")
+    parser.add_argument("--force-fallback", action="store_true", help="容灾演练：跳过官方 API 强制走本地逆向备用引擎")
     parser.add_argument("--no-bark", action="store_true", help="跳过 Bark 推送")
     args = parser.parse_args()
 
     if args.mode == "premarket":
         return run_premarket(force=args.force, allow_bark=not args.no_bark)
-    return run_evening(force=args.force, allow_bark=not args.no_bark)
+    return run_evening(force=args.force, allow_bark=not args.no_bark, force_fallback=args.force_fallback)
 
 
 if __name__ == "__main__":

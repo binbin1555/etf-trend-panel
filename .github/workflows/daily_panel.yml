@@ -4,7 +4,7 @@ on:
   schedule:
     # 北京时间每周一至周五 08:55 (UTC 00:55)：美盘原油收盘后刷新 501018 盘前 103% 限价
     - cron: '55 0 * * 1-5'
-    # 北京时间每周一至周五 21:05 (UTC 13:05)：盘后全量六极趋势巡检 + IOPV核验 + Bark推送
+    # 北京时间每周一至周五 21:05 (UTC 13:05)：盘后全量六极趋势巡检（趋势动物官方API优先 + 逆向热备）
     - cron: '5 13 * * 1-5'
     # 北京时间每周一至周五 21:35 (UTC 13:35)：幂等兜底重跑（已跑过则 0 秒静默退出）
     - cron: '35 13 * * 1-5'
@@ -20,6 +20,7 @@ on:
           - premarket
           - force_evening
           - force_premarket
+          - force_fallback_drill
 
 permissions:
   contents: write
@@ -40,6 +41,7 @@ jobs:
 
       - name: Decide run mode and execute panel script
         env:
+          TRENDTRADER_API_KEY: ${{ secrets.TRENDTRADER_API_KEY }}
           BARK_URL: ${{ secrets.BARK_URL }}
           DASHBOARD_URL: ${{ vars.DASHBOARD_URL || 'https://binbin1555.github.io/etf-trend-panel/' }}
           EVENT_NAME: ${{ github.event_name }}
@@ -48,10 +50,11 @@ jobs:
         run: |
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             case "$INPUT_MODE" in
-              premarket)       python3 scripts/run_panel.py --mode premarket ;;
-              force_premarket) python3 scripts/run_panel.py --mode premarket --force ;;
-              force_evening)   python3 scripts/run_panel.py --mode evening --force ;;
-              *)               python3 scripts/run_panel.py --mode evening ;;
+              premarket)            python3 scripts/run_panel.py --mode premarket ;;
+              force_premarket)      python3 scripts/run_panel.py --mode premarket --force ;;
+              force_evening)        python3 scripts/run_panel.py --mode evening --force ;;
+              force_fallback_drill) python3 scripts/run_panel.py --mode evening --force --force-fallback ;;
+              *)                    python3 scripts/run_panel.py --mode evening ;;
             esac
           elif [ "$SCHEDULE_CRON" = "55 0 * * 1-5" ]; then
             python3 scripts/run_panel.py --mode premarket

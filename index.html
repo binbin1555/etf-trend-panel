@@ -164,6 +164,8 @@ details.fold[open] summary{margin-bottom:12px;padding-bottom:10px;border-bottom:
 <div class="wrap">
   <header class="top">
     <h1>第一层 · 六极右侧趋势看板 <span class="pill ac">方案 B</span></h1>
+    <span id="enginePill" class="pill"><i class="dot"></i><span>引擎检测中</span></span>
+    <span id="balPill" class="pill mono" style="display:none">余额 --</span>
     <span id="datePill" class="pill mono">加载中...</span>
     <span id="healthPill" class="pill"><i class="dot"></i><span>体检中</span></span>
     <a class="pill" href="https://binbin1555.github.io/hongli-ma30/" target="_blank" rel="noopener">红利 MA30 ↗</a>
@@ -472,6 +474,30 @@ details.fold[open] summary{margin-bottom:12px;padding-bottom:10px;border-bottom:
       </div></div>`);
     }
 
+    const eng = DATA.engine_status;
+    if(eng){
+      if(eng.switched_from_prev === 'failover_to_fallback'){
+        html.push(`<div class="bn warn"><div class="bm">
+          <div class="bk">AUTO FAILOVER · 官方 API 自动切换至逆向备用</div>
+          <div class="bt">趋势动物官方 API 异常或停更，逆向备用引擎已无缝接管</div>
+          <div class="bs">${eng.reason || ''}。后续每日巡检仍会自动探测官方接口，恢复后立即自动切回。</div>
+        </div></div>`);
+      } else if(eng.switched_from_prev === 'recovered_to_official'){
+        html.push(`<div class="bn info"><div class="bm">
+          <div class="bk">AUTO FAILBACK · 官方 API 恢复接管</div>
+          <div class="bt">趋势动物官方 API 已恢复正常，已自动切回官方信号源</div>
+          <div class="bs">${eng.reason || ''}</div>
+        </div></div>`);
+      }
+      if(eng.balance && eng.balance.ok && eng.balance.low_balance){
+        html.push(`<div class="bn warn"><div class="bm">
+          <div class="bk">LOW API BALANCE · 官方 API 余额预警</div>
+          <div class="bt">趋势动物 API 余额仅剩 ¥${fmt(eng.balance.balance,2)}（低于 ¥${fmt(eng.balance.threshold||10,0)}）</div>
+          <div class="bs">请及时充值以保持官方信号源在线；即使欠费停服，系统也会自动切换至逆向备用引擎不漏信号。</div>
+        </div></div>`);
+      }
+    }
+
     $('banners').innerHTML = html.join('');
   }
 
@@ -600,7 +626,7 @@ details.fold[open] summary{margin-bottom:12px;padding-bottom:10px;border-bottom:
             <input type="checkbox" ${isHeld?'checked':''} data-hold-code="${p.code}">
             <span>我已持有</span>
           </label>
-          <span class="dm" style="font-size:11px;text-align:right">${p.order_hint.slice(0,22)}${p.order_hint.length>22?'…':''}</span>
+          <span class="dm" style="font-size:11px;text-align:right">${p.signal_source==='official_api'?'官方API':'逆向热备'} · ${p.order_hint.slice(0,18)}${p.order_hint.length>18?'…':''}</span>
         </div>
       </article>`;
     });
@@ -773,10 +799,30 @@ details.fold[open] summary{margin-bottom:12px;padding-bottom:10px;border-bottom:
     </div>`).join('');
   }
 
+  function renderEnginePill(){
+    const eng = DATA.engine_status;
+    if(!eng) return;
+    const isOff = eng.active_engine === 'official';
+    const isPart = eng.active_engine === 'official_partial';
+    $('enginePill').className = 'pill ' + (isOff ? 'ok' : (isPart ? 'ac' : 'warn'));
+    $('enginePill').innerHTML = `<i class="dot"></i><span>${eng.active_engine_label || '逆向备用'}</span>`;
+    $('enginePill').title = eng.reason || '';
+
+    const bal = eng.balance;
+    if(bal && bal.ok){
+      $('balPill').style.display = 'inline-flex';
+      $('balPill').className = 'pill mono ' + (bal.low_balance ? 'bad' : 'ok');
+      $('balPill').textContent = `API余额 ¥${fmt(bal.balance,2)}` + (bal.cached ? '(缓存)' : '');
+    } else {
+      $('balPill').style.display = 'none';
+    }
+  }
+
   function renderAll(){
     if(!DATA) return;
     const modeTag = DATA.run_mode === 'premarket' ? '08:55 盘前原油刷新' : '盘后全量巡检';
     $('datePill').textContent = `${DATA.trade_date} · ${modeTag}`;
+    renderEnginePill();
     renderBanners();
     renderHero();
     renderPoles();
@@ -785,7 +831,8 @@ details.fold[open] summary{margin-bottom:12px;padding-bottom:10px;border-bottom:
     renderNasdaq();
     renderHistory();
     renderHealth();
-    $('footNote').textContent = `策略版本：${DATA.strategy_version} ｜ 数据更新时间：${DATA.updated_at_bjt} (北京时间) ｜ 纯静态零密钥面板`;
+    const engTxt = (DATA.engine_status && DATA.engine_status.active_engine_label) ? ` ｜ 主备引擎：${DATA.engine_status.active_engine_label}` : '';
+    $('footNote').textContent = `策略版本：${DATA.strategy_version}${engTxt} ｜ 数据更新时间：${DATA.updated_at_bjt} (北京时间) ｜ 纯静态零密钥面板`;
   }
 
   // Bind inputs
