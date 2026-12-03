@@ -114,6 +114,14 @@ body{margin:0;background:var(--bg);color:var(--tx);font-family:var(--sans);line-
 .p-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:6px;border-top:1px solid var(--ln);font-size:12px}
 .hold-toggle{display:inline-flex;align-items:center;gap:5px;cursor:pointer;color:var(--tx);font-weight:500;user-select:none;white-space:nowrap;flex:none}
 .hold-toggle input{width:15px;height:15px;accent-color:var(--ac);cursor:pointer}
+.rec-strip{background:var(--ac-bg);border:1px solid var(--ac);border-radius:8px;padding:7px 10px;font-size:12px;line-height:1.45}
+.rec-strip.warn{background:var(--warn-bg);border-color:var(--warn)}
+.rec-strip b{font-family:var(--mono)}
+.peer-fold{font-size:11.5px;margin-top:2px}
+.peer-fold summary{cursor:pointer;color:var(--ac);font-weight:600;user-select:none}
+.peer-mini{width:100%;border-collapse:collapse;margin-top:6px;font-size:11px}
+.peer-mini th,.peer-mini td{padding:4px 4px;border-bottom:1px solid var(--ln)}
+.peer-mini tr.win{background:var(--dn-bg)}
 
 /* Oil Fair Value Card */
 .oil-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:12px 0}
@@ -192,17 +200,18 @@ details.fold[open] summary{margin-bottom:12px;padding-bottom:10px;border-bottom:
     <div class="poles-grid" id="polesGrid"></div>
   </section>
 
-  <!-- 501018 Oil Fair Value & 103% Limit Card -->
+  <!-- Oil Pool Fair Value & 103% Limit Card -->
   <section class="card" id="oilCard">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
       <div>
-        <div class="k">501018 CRUDE OIL FAIR VALUE · 南方原油 LOF 盘前 103% 限价自动测算</div>
-        <div style="font-size:13px;color:var(--dm)">严禁直接看券商右上角滞后 2 天的旧净值；每日 08:55 美盘收盘后自动刷新公允限价</div>
+        <div class="k">CRUDE OIL POOL · 原油三兄弟 (501018/161129/160723) 盘前 103% 限价与自动推荐</div>
+        <div style="font-size:13px;color:var(--dm)">信号永远看 501018；每日 08:55 美盘收盘后自动逐只测算并直接标注当日唯一推荐下单代码</div>
       </div>
       <span id="oilStatusBadge" class="badge flat">--</span>
     </div>
     <div class="oil-grid" id="oilGrid"></div>
     <div class="oil-formula" id="oilFormula"></div>
+    <div class="tbl-wrap" id="oilPeersWrap"></div>
     <details style="margin-top:12px">
       <summary style="cursor:pointer;font-size:12.5px;color:var(--ac);font-weight:600">09:25 盘前手动微调测算（若美盘盘后或早盘价格有变动）</summary>
       <div class="form-row">
@@ -450,9 +459,12 @@ details.fold[open] summary{margin-bottom:12px;padding-bottom:10px;border-bottom:
     const buys = poles.filter(p => p.scheme_b.status === 'buy_new');
     if(buys.length){
       html.push(`<div class="bn"><div class="bm">
-        <div class="bk">NEW RIGHT SIDE · 新入右侧可开仓</div>
-        <div class="bt">明早可买：${buys.map(p=>`${p.name} (${p.code}${p.scheme_b.max_buy_limit?` ≤${fmt(p.scheme_b.max_buy_limit,3)}`:''})`).join('、')}</div>
-        <div class="bs">09:31–10:00 先卖 511580 筹款确认到账，再按方案 B 溢价红线内下限价买单（绝不动第二层红利 515180）。</div>
+        <div class="bk">NEW RIGHT SIDE · 新入右侧直接下单推荐</div>
+        <div class="bt">明早买：${buys.map(p=>{
+          const rec = p.scheme_b.recommended_exec || {code:p.code, name:p.name, max_buy_limit:p.scheme_b.max_buy_limit};
+          return `${rec.code} ${rec.name}${rec.max_buy_limit?` (≤${fmt(rec.max_buy_limit,3)})`:''}`;
+        }).join('、')}</div>
+        <div class="bs">系统已自动完成平替比价并锁死唯一推荐代码；09:31–10:00 先卖 511580 筹款到账再挂限价买单（绝不动第二层红利 515180）。</div>
       </div></div>`);
     }
 
@@ -573,6 +585,35 @@ details.fold[open] summary{margin-bottom:12px;padding-bottom:10px;border-bottom:
       const phaseTxt = p.phase ? `· ${p.phase}` : '';
       const rankTxt = p.slot_rank ? `第 ${p.slot_rank} 顺位` : `强度 ${fmt(p.score,1)}`;
 
+      const rec = sb.recommended_exec;
+      let recHtml = '';
+      if(p.peer_pool){
+        const peers = p.peer_pool.peers || [];
+        if(rec){
+          recHtml = `<div class="rec-strip">
+            🎯 <b>今日推荐下单：${rec.code} ${rec.name}</b><br>
+            <span class="dm">折溢价 <b>${fmtSigned(rec.premium_pct,2)}</b> · 最高限价 <b>≤ ${fmt(rec.max_buy_limit,3)}</b>${rec.is_substitute?'（自动平替省溢价）':'（主标最优）'}</span>
+          </div>`;
+        } else {
+          recHtml = `<div class="rec-strip warn">⛔ <b>今日全池溢价超标，禁开新仓</b><div class="dm">${p.peer_pool.reason || ''}</div></div>`;
+        }
+        if(peers.length){
+          recHtml += `<details class="peer-fold">
+            <summary>展开平替池比价明细 (${peers.length} 只)</summary>
+            <table class="peer-mini">
+              <thead><tr><th>代码/名称</th><th class="num">现价</th><th class="num">溢价</th><th class="num">限价</th><th>状态</th></tr></thead>
+              <tbody>${peers.map(x=>`<tr class="${x.recommended?'win':''}">
+                <td><b>${x.code}</b> ${x.name.replace(/ETF|LOF/g,'').slice(0,6)}</td>
+                <td class="num">${fmt(x.price,3)}</td>
+                <td class="num ${x.prem_ok?'dn':'warn'}">${fmtSigned(x.premium_pct,2)}</td>
+                <td class="num">${x.max_buy_limit?fmt(x.max_buy_limit,3):'--'}</td>
+                <td>${x.recommended?'<span class="badge buy">推荐</span>':(x.eligible?'<span class="badge flat">备选</span>':'<span class="badge warn">超线</span>')}</td>
+              </tr>`).join('')}</tbody>
+            </table>
+          </details>`;
+        }
+      }
+
       return `<article class="pole st-${sb.status}">
         <div class="p-head">
           <div class="p-title">
@@ -601,6 +642,8 @@ details.fold[open] summary{margin-bottom:12px;padding-bottom:10px;border-bottom:
           <div class="spark-meta">近90日 · ${p.is_right_side?'绿虚线=退出线':'蓝虚线=78日突破线'}</div>
           ${buildSparkSVG(p)}
         </div>
+
+        ${recHtml}
 
         <div class="kv-list">
           <div class="kv">
@@ -637,24 +680,32 @@ details.fold[open] summary{margin-bottom:12px;padding-bottom:10px;border-bottom:
   }
 
   function renderOil(){
-    const o = DATA.oil_fair_value;
+    const pool = DATA.oil_peer_pool;
+    const rec = pool && pool.recommended;
+    const o = (rec && rec.fair_detail) || DATA.oil_fair_value;
     if(!o){
       $('oilStatusBadge').className = 'badge warn';
       $('oilStatusBadge').textContent = '估值暂缺';
       $('oilGrid').innerHTML = '';
-      $('oilFormula').textContent = '今日未能取齐 501018 官方净值或隔夜美油/汇率数据，下单前请手工核验。';
+      $('oilFormula').textContent = '今日未能取齐原油三兄弟官方净值或隔夜美油/汇率数据，下单前请手工核验。';
+      $('oilPeersWrap').innerHTML = '';
       return;
     }
-    $('oilStatusBadge').className = 'badge ' + (o.within_cap ? 'buy' : 'warn');
-    $('oilStatusBadge').textContent = o.within_cap
-      ? `折溢价 ${fmtSigned(o.fair_premium_pct)} ≤ +3.0% 放行`
-      : `真实估溢价 ${fmtSigned(o.fair_premium_pct)} > +3.0% 拦截`;
+    if(rec){
+      $('oilStatusBadge').className = 'badge buy';
+      $('oilStatusBadge').textContent = `🎯 推荐买 ${rec.code} ${rec.name} (${fmtSigned(rec.premium_pct)})`;
+    } else {
+      $('oilStatusBadge').className = 'badge warn';
+      $('oilStatusBadge').textContent = '⛔ 三兄弟全超 +3.0% 拦截';
+    }
 
+    const focusCode = rec ? rec.code : '501018';
+    const focusName = rec ? rec.name : '南方原油LOF';
     $('oilGrid').innerHTML = `
       <div class="oil-box">
-        <div class="ol">最新官方单位净值 (${o.official_nav_date})</div>
+        <div class="ol">${focusCode} 最新官方净值 (${o.official_nav_date})</div>
         <div class="ov">${fmt(o.official_nav,4)}</div>
-        <div class="os">非实时！勿直接对比现价</div>
+        <div class="os">${focusName} · 勿直接比现价</div>
       </div>
       <div class="oil-box">
         <div class="ol">净值日以来原油篮子 (${o.basket_desc})</div>
@@ -662,18 +713,33 @@ details.fold[open] summary{margin-bottom:12px;padding-bottom:10px;border-bottom:
         <div class="os">USO ${fmtSigned(o.uso_chg_pct,2)} · BNO ${fmtSigned(o.bno_chg_pct,2)}</div>
       </div>
       <div class="oil-box">
-        <div class="ol">今日盘前公允估值</div>
+        <div class="ol">${focusCode} 今日盘前公允估值</div>
         <div class="ov">${fmt(o.fair_value,4)}</div>
         <div class="os">USD/CNY ${fmt(o.fx_spot,4)} (${fmtSigned(o.fx_chg_pct,2)})</div>
       </div>
       <div class="oil-box hi">
-        <div class="ol">方案 B 最高买入限价 (× 1.03)</div>
+        <div class="ol">${focusCode} 最高买入限价 (× 1.03)</div>
         <div class="ov ac">${fmt(o.max_buy_limit,3)}</div>
-        <div class="os">最新收盘 ${fmt(o.market_price,3)} (估溢价 ${fmtSigned(o.fair_premium_pct,2)})</div>
+        <div class="os">昨收 ${fmt(o.market_price,3)} (估溢价 ${fmtSigned(o.fair_premium_pct,2)})</div>
       </div>
     `;
-    $('oilFormula').innerHTML = `<b>公式实算</b>：${fmt(o.official_nav,4)} × (1 ${fmtSigned(o.crude_chg_pct,2)}) × (1 ${fmtSigned(o.fx_chg_pct,2)}) = <b>${fmt(o.fair_value,4)}</b> → 向下取整 ×1.03 = <b>${fmt(o.max_buy_limit,3)} 元</b>。` +
-      `（USO 基准 ${o.uso_base_date} ${fmt(o.uso_base,2)} → ${o.uso_latest_date} ${fmt(o.uso_latest,2)}）`;
+    $('oilFormula').innerHTML = `<b>推荐结论</b>：${pool ? pool.reason : ''}。<br><b>${focusCode} 实算公式</b>：${fmt(o.official_nav,4)} × (1 ${fmtSigned(o.crude_chg_pct,2)}) × (1 ${fmtSigned(o.fx_chg_pct,2)}) = <b>${fmt(o.fair_value,4)}</b> → 向下取整 ×1.03 = <b>${fmt(o.max_buy_limit,3)} 元</b>。`;
+
+    if(pool && pool.peers && pool.peers.length){
+      $('oilPeersWrap').innerHTML = `<table>
+        <thead><tr><th>原油 LOF</th><th class="num">昨收</th><th class="num">官方净值(日期)</th><th class="num">盘前公允</th><th class="num">真实估溢价</th><th class="num">103%限价</th><th class="num">日成交</th><th>系统结论</th></tr></thead>
+        <tbody>${pool.peers.map(x=>`<tr style="${x.recommended?'background:var(--dn-bg)':''}">
+          <td><b>${x.code}</b> ${x.name}</td>
+          <td class="num">${fmt(x.price,3)}</td>
+          <td class="num">${fmt(x.official_nav,4)} <span class="dm" style="font-size:10.5px">(${(x.official_nav_date||'').slice(5)})</span></td>
+          <td class="num">${fmt(x.fair_value,4)}</td>
+          <td class="num ${x.prem_ok?'dn':'warn'}"><b>${fmtSigned(x.premium_pct,2)}</b></td>
+          <td class="num"><b>≤ ${fmt(x.max_buy_limit,3)}</b></td>
+          <td class="num">${x.amount_yi?fmt(x.amount_yi,2)+'亿':'--'}</td>
+          <td>${x.recommended?'<span class="badge buy">🎯 今日推荐</span>':(x.eligible?'<span class="badge flat">达标备选</span>':'<span class="badge warn">超3%拦截</span>')}</td>
+        </tr>`).join('')}</tbody>
+      </table>`;
+    }
 
     if(!$('simOilNav').dataset.inited){
       $('simOilNav').value = o.official_nav;
@@ -712,8 +778,14 @@ details.fold[open] summary{margin-bottom:12px;padding-bottom:10px;border-bottom:
 
     const rows = (DATA.poles || []).map(p => {
       const sb = p.scheme_b;
+      const rec = sb.recommended_exec;
+      const execCode = rec ? rec.code : p.code;
+      const execName = rec ? rec.name : p.name;
+      const execPx = (rec && rec.price) ? rec.price : p.close;
+      const execLim = (rec && rec.max_buy_limit) ? rec.max_buy_limit : sb.max_buy_limit;
+
       const bud = equityRmb * (p.budget_pct / 100);
-      const refPx = (sb.max_buy_limit && p.close > sb.max_buy_limit) ? sb.max_buy_limit : p.close;
+      const refPx = (execLim && execPx > execLim) ? execLim : execPx;
       const shares = refPx > 0 ? Math.floor(bud / (refPx * 100)) * 100 : 0;
       const estAmt = shares * refPx;
       const needFromPool = Math.max(0, estAmt - availCash);
@@ -738,11 +810,15 @@ details.fold[open] summary{margin-bottom:12px;padding-bottom:10px;border-bottom:
         ? `<span class="dm">--</span>`
         : (sellPoolLots > 0 ? `卖 <b>${sellPoolLots} 手</b> (${(sellPoolLots*100).toLocaleString()}份)` : `<span class="dn">可用现金足够</span>`);
 
+      const subBadge = (rec && rec.is_substitute)
+        ? `<div class="ac" style="font-size:11px;margin-top:2px">🎯 推荐买 <b>${execCode}</b> ${execName}</div>`
+        : '';
+
       return `<tr>
-        <td><b>${p.name}</b> <span class="mono dm">${p.code}</span></td>
+        <td><b>${p.name}</b> <span class="mono dm">${p.code}</span>${subBadge}</td>
         <td><span class="badge ${badgeClass(sb.status)}">${sb.status_label}</span></td>
         <td class="num">${(bud/10000).toFixed(1)} 万 (${p.budget_pct}%)</td>
-        <td class="num">${sb.max_buy_limit ? '≤ '+fmt(sb.max_buy_limit,3) : fmt(p.close,3)}</td>
+        <td class="num">${execLim ? '≤ '+fmt(execLim,3) : fmt(execPx,3)}</td>
         <td class="num">${actionCell}</td>
         <td class="num">${poolCell}</td>
       </tr>`;

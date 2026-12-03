@@ -79,13 +79,43 @@ class TestPanelCore(unittest.TestCase):
         self.assertEqual(r_blk["max_buy_limit"], 2.245)
 
         nikkei_cfg = next(c for c in rp.CORE_POLES if c["code"] == "513520")
+        jp_quotes = {
+            "sh513520": {"name": "日经ETF华夏", "price": 2.068, "iopv": 2.0052, "premium_pct": 3.13, "amount_yi": 2.34},
+            "sz159866": {"name": "日经ETF工银", "price": 1.542, "iopv": 1.4993, "premium_pct": 2.85, "amount_yi": 2.55},
+            "sh513880": {"name": "日经225ETF华安", "price": 1.935, "iopv": 1.8783, "premium_pct": 3.02, "amount_yi": 1.81},
+            "sh513000": {"name": "日经225ETF易方达", "price": 2.087, "iopv": 2.0246, "premium_pct": 3.08, "amount_yi": 1.80},
+            "sh513800": {"name": "日本东证指数ETF南方", "price": 1.796, "iopv": 1.7956, "premium_pct": 0.02, "amount_yi": 0.74},
+        }
+        jp_pool = rp.evaluate_japan_peer_pool(jp_quotes, prem_cap_pct=5.0)
+        # 513800 is 2.83% cheaper than best Nikkei (159866 at +2.85% > +2.0%) -> recommends 513800
+        self.assertEqual(jp_pool["recommended"]["code"], "513800")
         r_ok = rp.evaluate_scheme_b(
             nikkei_cfg, is_rs=True, prev_is_rs=False,
-            quote={"price": 2.068, "iopv": 2.0052, "premium_pct": 3.13}, oil_fair=None
+            quote=jp_quotes["sh513520"], oil_fair=None, peer_pool=jp_pool
         )
         self.assertEqual(r_ok["status"], "buy_new")
         self.assertTrue(r_ok["premium_ok"])
-        self.assertEqual(r_ok["max_buy_limit"], 2.105)
+        self.assertEqual(r_ok["recommended_exec"]["code"], "513800")
+        self.assertTrue(r_ok["recommended_exec"]["is_substitute"])
+
+        # When pure Nikkei has low premium (+0.80%), keeps cheapest pure Nikkei (159866) instead of switching to TOPIX
+        jp_quotes_low = dict(jp_quotes)
+        jp_quotes_low["sz159866"] = {"name": "日经ETF工银", "price": 1.511, "iopv": 1.4990, "premium_pct": 0.80, "amount_yi": 2.55}
+        jp_pool_low = rp.evaluate_japan_peer_pool(jp_quotes_low, prem_cap_pct=5.0)
+        self.assertEqual(jp_pool_low["recommended"]["code"], "159866")
+
+        # Oil pool: 501018 (+3.17%) & 160723 (+3.06%) exceed 3%, 161129 (+2.31%) passes -> recommends 161129
+        oil_pool = rp.select_best_oil_peer([
+            {"code": "501018", "name": "南方原油LOF", "price": 2.015, "fair_value": 1.953, "premium_pct": 3.17, "max_buy_limit": 2.011, "amount_yi": 3.17, "eligible": False, "prem_ok": False},
+            {"code": "161129", "name": "原油LOF易方达", "price": 1.894, "fair_value": 1.851, "premium_pct": 2.31, "max_buy_limit": 1.906, "amount_yi": 1.35, "eligible": True, "prem_ok": True},
+            {"code": "160723", "name": "嘉实原油LOF", "price": 2.284, "fair_value": 2.216, "premium_pct": 3.06, "max_buy_limit": 2.282, "amount_yi": 1.10, "eligible": False, "prem_ok": False},
+        ])
+        self.assertEqual(oil_pool["recommended"]["code"], "161129")
+        oil_cfg = next(c for c in rp.CORE_POLES if c["code"] == "501018")
+        r_oil = rp.evaluate_scheme_b(oil_cfg, is_rs=True, prev_is_rs=False, quote={"price": 2.015}, oil_fair=None, peer_pool=oil_pool)
+        self.assertEqual(r_oil["status"], "buy_new")
+        self.assertEqual(r_oil["recommended_exec"]["code"], "161129")
+        self.assertEqual(r_oil["max_buy_limit"], 1.906)
 
         r_sell = rp.evaluate_scheme_b(
             soy_cfg, is_rs=False, prev_is_rs=True,
@@ -216,6 +246,14 @@ class TestPanelCore(unittest.TestCase):
                 "fair_value": 1.952, "max_buy_limit": 2.010, "market_price": 2.015,
                 "fair_premium_pct": 3.23, "within_cap": False,
             },
+            "oil_peer_pool": {
+                "recommended": {
+                    "code": "161129", "name": "原油LOF易方达", "price": 1.894,
+                    "official_nav": 1.9088, "official_nav_date": "2026-12-02",
+                    "fair_value": 1.851, "premium_pct": 2.31, "max_buy_limit": 1.906,
+                    "fair_detail": {"crude_chg_pct": -3.0, "fx_chg_pct": -0.05},
+                }
+            },
             "nasdaq_sentinel": {"awakened": False},
         }
         # Failover upgrades even an idle day to timeSensitive alert
@@ -223,6 +261,7 @@ class TestPanelCore(unittest.TestCase):
         self.assertEqual(lvl, "timeSensitive")
         self.assertIn("逆向热备", t)
         self.assertIn("自动切至逆向备用引擎", b)
+        self.assertIn("161129", b)
         self.assertIsNone(rp.compose_premarket_bark(base_latest))
 
         # Recovery + low balance (<10)
@@ -237,11 +276,12 @@ class TestPanelCore(unittest.TestCase):
         self.assertIn("恢复", t2)
         self.assertIn("余额预警", b2)
 
-        # Premarket active when 501018 is right-side
+        # Premarket active when 501018 is right-side -> recommends 161129 with limit 1.906
         base_latest["poles"][0]["is_right_side"] = True
         pm = rp.compose_premarket_bark(base_latest)
         self.assertIsNotNone(pm)
-        self.assertIn("2.010", pm[0])
+        self.assertIn("161129", pm[0])
+        self.assertIn("1.906", pm[0])
 
     def test_parity_with_frozen_trendtrader_engine(self):
         orig_scripts = Path(r"F:\投资\趋势动物\repos\trendtrader-system\scripts")

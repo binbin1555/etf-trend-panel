@@ -1,6 +1,6 @@
 {
   "last_evening_trade_date": "2026-12-03",
-  "last_evening_run_bjt": "2026-12-04 06:47:24",
+  "last_evening_run_bjt": "2026-12-04 07:03:05",
   "last_evening_bark": "skipped",
   "pole_states": {
     "159915": {
@@ -39,10 +39,10 @@
   "last_premarket_bark": "silent_not_right_side",
   "last_active_engine": "official",
   "official_tm_ids": {
-    "518880": "329018",
     "159915": "328558",
     "159920": "328562",
     "513520": "328814",
+    "518880": "329018",
     "159985": "328609",
     "501018": "691571",
     "QQQ": "690873"
@@ -52,6 +52,6 @@
     "balance": 30.94,
     "low_balance": false,
     "threshold": 10.0,
-    "checked_at_bjt": "2026-12-04 06:47:30"
+    "checked_at_bjt": "2026-12-04 07:03:08"
   }
 }
